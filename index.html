@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=22">
+<link rel="stylesheet" href="style.css?v=24">
 </head>
 <body>
 
@@ -263,7 +263,7 @@
 <!-- ============ تسجيل النقاط ============ -->
 <section class="page" data-page="points" hidden>
   <div class="wrap">
-    <div class="head"><h1>لوحة النقاط</h1><p>أبطال نادي الجوالة 🏆</p><p class="mypts" id="ptMine"></p></div>
+    <div class="head"><h1>لوحة النقاط</h1><p>أبطال نادي الجوالة 🏆</p><p class="mypts" id="ptMine"></p><p class="note" id="ptRole" hidden style="max-width:640px;margin:10px auto 0"></p></div>
     <div class="card pad board-card"><h2>أفضل 10 في النادي</h2><div id="ptPodium"></div></div>
     <div class="cols section">
       <div class="card pad"><h2>أفضل 5 طلاب</h2><div id="ptM"></div></div>
@@ -276,11 +276,11 @@
 <!-- ============ الإدارة ============ -->
 <section class="page" data-page="admin" hidden>
   <div class="wrap">
-    <div class="head"><h1>لوحة الإدارة</h1><p>اعتماد طلبات القادة وإدارة أدوار الأعضاء ولجانهم.</p></div>
+    <div class="head"><h1>لوحة الإدارة</h1><p>اعتماد طلبات القادة، وإدارة أدوار الأعضاء ولجانهم، وتحديد مسجّلي النقاط (مسجّل لكل لجنة من الطلاب ومسجّلة من الطالبات).</p></div>
     <div class="card pad"><h2>طلبات بانتظار الاعتماد <span class="badge wait" id="pendN">0</span></h2><div id="pendBox"></div></div>
     <div class="card pad section"><h2>كل الأعضاء <span class="badge" id="allN">0</span></h2>
       <input id="search" placeholder="ابحث بالاسم…" style="margin-bottom:10px">
-      <div class="scroll"><table class="tbl"><thead><tr><th>الاسم</th><th>الدور</th><th>اللجنة</th><th>الحالة</th><th></th></tr></thead><tbody id="allBox"></tbody></table></div>
+      <div class="scroll"><table class="tbl"><thead><tr><th>الاسم</th><th>الدور</th><th>اللجنة</th><th>تسجيل النقاط</th><th>الحالة</th><th></th></tr></thead><tbody id="allBox"></tbody></table></div>
     </div>
   </div>
 </section>
@@ -305,7 +305,7 @@
   <symbol id="li" viewBox="0 0 24 24"><path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5ZM3 9.75h4v11H3v-11Zm6.5 0h3.8v1.5h.06c.53-1 1.83-2.05 3.77-2.05 4.03 0 4.77 2.65 4.77 6.1v5.45h-4v-4.83c0-1.15-.02-2.63-1.6-2.63-1.6 0-1.85 1.25-1.85 2.55v4.91h-4v-11Z"/></symbol>
 </svg>
 
-<script src="firebase-config.js?v=22" onerror="window.FIREBASE_CONFIG=null"></script>
-<script src="app.js?v=22"></script>
+<script src="firebase-config.js?v=24" onerror="window.FIREBASE_CONFIG=null"></script>
+<script src="app.js?v=24"></script>
 </body>
 </html>

@@ -43,8 +43,12 @@ const fmtTime = t => { try { const d = new Date(t); return d.toLocaleDateString(
 const fmtDate = t => { try { return new Date(t).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long' }); } catch { return ''; } };
 const isLead = u => !!u && u.approved && LEAD.includes(u.role);
 const isAdmin = u => !!u && u.approved && ADMIN.includes(u.role);
-// فريق تسجيل النقاط: الرئيس ونوابه + رئيس لجنة التقنية والموارد البشرية ونائبه
-const isPointsTeam = u => isAdmin(u) || (!!u && u.approved && u.committee === 'hr' && ['leader', 'deputy'].includes(u.role));
+// صلاحية النقاط الكاملة (لكل الأعضاء): الرئيس ونوابه + رؤساء لجنة التقنية والموارد البشرية ونوابهم
+const isPointsAll = u => isAdmin(u) || (!!u && u.approved && u.committee === 'hr' && ['leader', 'deputy'].includes(u.role));
+// مسجّلو النقاط (8): كل واحد مسؤول عن لجنة وحدة (pointsFor) ويسجّل لأعضائها من نفس جنسه
+const isPointsTeam = u => isPointsAll(u) || (!!u && u.approved && !!u.pointsFor);
+const canGive = (u, target) => !!u && !!target && (isPointsAll(u) || (u.approved && !!u.pointsFor && u.pointsFor === target.committee && (u.gender || 'm') === (target.gender || 'm')));
+const canDelPt = (u, p) => isPointsAll(u) || (!!u && p.byUid === u.uid);
 // مستشار النادي ومشرفوه
 const STAFF = [
   { name: 'أ. أحمد حبيب الله', title: 'مشرف النادي' },
@@ -85,7 +89,7 @@ async function busy(btn, fn) { btn.disabled = true; try { return await fn(); } f
 
 // ===================== طبقة البيانات: تجريبي =====================
 function DemoBackend() {
-  const KEY = 'jwalah-demo-v10', SKEY = 'jwalah-demo-session';
+  const KEY = 'jwalah-demo-v11', SKEY = 'jwalah-demo-session';
   const H123 = '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92';
   const now = Date.now(), day = 864e5;
   const P = (uid, name, role, committee, extra = {}) => ({ uid, name, role, committee, email: uid + '@demo.sa', pw: H123, approved: true, public: role !== 'member', gender: 'm', x: '', linkedin: '', major: '', createdAt: now, ...extra });
@@ -96,7 +100,7 @@ function DemoBackend() {
       P('pr1', 'هديل الدليوي', 'leader', 'pr', { gender: 'f' }), P('pr2', 'حسن مختار', 'deputy', 'pr'),
       P('q1', 'نواف الزهراني', 'leader', 'quality'), P('q2', 'شهد النفيعي', 'deputy', 'quality', { gender: 'f' }),
       P('c1', 'حسان زوقر', 'leader', 'comp'), P('c2', 'ريتال الحربي', 'deputy', 'comp', { gender: 'f' }),
-      P('hr1', 'رهام فلاته', 'leader', 'hr', { gender: 'f' }), P('hr2', 'حمزة مثنى', 'deputy', 'hr'),
+      P('hr1', 'رهام فلاته', 'leader', 'hr', { gender: 'f', pointsFor: 'quality' }), P('hr2', 'حمزة مثنى', 'deputy', 'hr', { pointsFor: 'quality' }),
       P('pt1', 'سلمان العصيمي', 'patrol_leader', '', { patrol: 'makkah' }), P('pt2', 'نواف الشمراني', 'patrol_leader', '', { patrol: 'qimma' }), P('pt3', 'عوض شراب', 'patrol_leader', '', { patrol: 'jood' }),
       P('pt4', 'جنى عابد', 'patrol_leader', '', { patrol: 'himma', gender: 'f' }), P('pt5', 'ريتاج شعيري', 'patrol_leader', '', { patrol: 'nukhba', gender: 'f' }), P('pt6', 'سديم الثبيتي', 'patrol_leader', '', { patrol: 'aoun', gender: 'f' }),
     ],
@@ -165,8 +169,8 @@ function DemoBackend() {
     async addAnnouncement(a) { need(isLead(me())); mem.ann.push({ id: 'a' + Date.now(), createdAt: Date.now(), ...a }); save(); },
     async deleteAnnouncement(id) { need(isLead(me())); mem.ann = mem.ann.filter(a => a.id !== id); save(); },
     async points() { return mem.points || []; },
-    async addPoints(p) { need(isPointsTeam(me())); (mem.points ||= []).push({ id: 'p' + Date.now(), createdAt: Date.now(), ...p }); save(); },
-    async deletePoints(id) { need(isPointsTeam(me())); mem.points = (mem.points || []).filter(p => p.id !== id); save(); },
+    async addPoints(p) { const m = me(), t = mem.users.find(x => x.uid === p.uid); need(p.kind === 'member' ? canGive(m, t) : isPointsAll(m)); (mem.points ||= []).push({ id: 'p' + Date.now(), createdAt: Date.now(), ...p }); save(); },
+    async deletePoints(id) { need(canDelPt(me(), (mem.points || []).find(p => p.id === id) || {})); mem.points = (mem.points || []).filter(p => p.id !== id); save(); },
     async stats() { return calcStats(mem.users); },
     async saveStats() {},
     watchChat(cb) { const f = () => cb([...(mem.chat || [])].sort((a, b) => a.createdAt - b.createdAt).slice(-100)); chatCb = f; f(); return () => { chatCb = null; }; },
@@ -486,8 +490,8 @@ async function renderCommittees() {
           <button type="button" data-cg="m" aria-selected="${comG === 'm'}">الطلاب (${ar(byG('m').length)})</button>
           <button type="button" data-cg="f" aria-selected="${comG === 'f'}">الطالبات (${ar(byG('f').length)})</button>
         </div>
-        <ul class="names">${list.map(u => { const mp = memberPoints(pts, u.uid); return `<li class="mrow"><span>${esc(u.name)} <span class="badge ${LEAD.includes(u.role) ? 'lead' : ''}">${esc(roleName(u))}</span></span><span class="mright"><span class="mpts" title="نقاط العضو"><b>${ar(mp)}</b> ${pointWord(mp)}</span>${isPointsTeam(me) ? `<button type="button" class="give-b" data-give="${esc(u.uid)}" aria-label="إضافة نقاط لـ ${esc(u.name)}" title="إضافة نقاط">+</button>` : ''}</span>
-          ${isPointsTeam(me) ? `<form class="give-f" data-give-form="${esc(u.uid)}" hidden><input name="amount" type="number" min="-100" max="100" step="1" value="1" class="ltr" aria-label="عدد النقاط" required><input name="reason" maxlength="80" placeholder="السبب، مثال: تنظيم فعالية" aria-label="السبب" required><button class="btn sm gold">حفظ</button></form>` : ''}</li>`; }).join('') || `<li class="muted">لا يوجد ${GROUPS[comG]} في هذه اللجنة بعد</li>`}</ul>
+        <ul class="names">${list.map(u => { const mp = memberPoints(pts, u.uid); return `<li class="mrow"><span>${esc(u.name)} <span class="badge ${LEAD.includes(u.role) ? 'lead' : ''}">${esc(roleName(u))}</span></span><span class="mright"><span class="mpts" title="نقاط العضو"><b>${ar(mp)}</b> ${pointWord(mp)}</span>${canGive(me, u) ? `<button type="button" class="give-b" data-give="${esc(u.uid)}" aria-label="إضافة نقاط لـ ${esc(u.name)}" title="إضافة نقاط">+</button>` : ''}</span>
+          ${canGive(me, u) ? `<form class="give-f" data-give-form="${esc(u.uid)}" hidden><input name="amount" type="number" min="-100" max="100" step="1" value="1" class="ltr" aria-label="عدد النقاط" required><input name="reason" maxlength="80" placeholder="السبب، مثال: تنظيم فعالية" aria-label="السبب" required><button class="btn sm gold">حفظ</button></form>` : ''}</li>`; }).join('') || `<li class="muted">لا يوجد ${GROUPS[comG]} في هذه اللجنة بعد</li>`}</ul>
         ${log.length ? `<p class="sub-t" style="margin-top:16px">آخر النقاط</p><ul class="names">${log.map(p => `<li><span>${esc(p.reason)}</span><span class="badge ${p.amount < 0 ? 'wait' : 'lead'}">${p.amount > 0 ? '+' : ''}${ar(p.amount)}</span></li>`).join('')}</ul>` : ''}
       </div>
       <div><p class="sub-t">إعلانات اللجنة</p><ul class="ann">${anns.map(a => annItem(a, canDelAnn(a))).join('') || '<li class="empty">لا توجد إعلانات.</li>'}</ul>
@@ -549,7 +553,7 @@ function renderProfile() {
   f.name.value = me.name || ''; f.x.value = me.x || ''; f.linkedin.value = me.linkedin || ''; f.major.value = me.major || '';
   setCollege(f, me.college || '');
   if (me.approved && me.role !== 'beneficiary') api.points().then(p => { const n = memberPoints(p, me.uid); $('#myPts').innerHTML = `نقاطي: <b>${ar(n)}</b> ${pointWord(n)}`; $('#myPts').hidden = false; }).catch(() => {}); else $('#myPts').hidden = true;
-  $('#meLine').innerHTML = `${GENDERS[me.gender || 'm']} · ${esc(roleName(me))}${me.committee ? ' — ' + esc(cname(me.committee)) : ''}${me.patrol ? ' · ' + esc(pname(me.patrol)) : ''} &nbsp; ${me.approved ? '<span class="badge lead">معتمد</span>' : '<span class="badge wait">بانتظار الاعتماد</span>'}`;
+  $('#meLine').innerHTML = `${GENDERS[me.gender || 'm']} · ${esc(roleName(me))}${me.committee ? ' — ' + esc(cname(me.committee)) : ''}${me.patrol ? ' · ' + esc(pname(me.patrol)) : ''}${me.pointsFor ? ' · مسجّل نقاط ' + esc(cname(me.pointsFor)) : ''} &nbsp; ${me.approved ? '<span class="badge lead">معتمد</span>' : '<span class="badge wait">بانتظار الاعتماد</span>'}`;
 }
 
 // ===================== الكلية =====================
@@ -598,7 +602,9 @@ async function renderPoints() {
   $('#ptM').innerHTML = list5('m'); $('#ptF').innerHTML = list5('f');
   // سجل النقاط لفريق النقاط فقط
   $('#ptLogCard').hidden = !isPointsTeam(me);
-  if (isPointsTeam(me)) $('#ptLog').innerHTML = [...pts].sort((a, b) => b.createdAt - a.createdAt).slice(0, 60).map(p => `<li><span>${p.kind === 'member' ? `${esc(p.name)} <small class="muted">${esc(cname(p.committee))}</small>` : `<strong>${esc(cname(p.committee))}</strong>`} — ${esc(p.reason)} <small class="muted">(${esc(p.by || '')})</small></span><span style="display:flex;gap:6px;align-items:center"><span class="badge ${p.amount < 0 ? 'wait' : 'lead'}">${p.amount > 0 ? '+' : ''}${p.amount}</span><button class="btn sm del" data-del-pt="${esc(p.id)}">حذف</button></span></li>`).join('') || '<li class="muted">لا توجد نقاط مسجّلة.</li>';
+  $('#ptRole').innerHTML = isAdmin(me) ? 'أنت من الرئاسة: تقدر تسجّل نقاط لكل الأعضاء، وتحدد مسجّلي النقاط من لوحة الإدارة.' : isPointsAll(me) ? 'أنت من لجنة التقنية والموارد البشرية: تقدر تسجّل نقاط لكل الأعضاء من نافذة اللجنة بزر ➕ جنب الاسم.' : me.pointsFor ? `أنت ${me.gender === 'f' ? 'مسجّلة' : 'مسجّل'} نقاط <b>${esc(cname(me.pointsFor))}</b> — ${GROUPS[me.gender || 'm']}. سجّل من نافذة اللجنة بزر ➕ جنب الاسم.` : '';
+  $('#ptRole').hidden = !isPointsTeam(me);
+  if (isPointsTeam(me)) $('#ptLog').innerHTML = [...pts].filter(p => isPointsAll(me) || p.byUid === me.uid).sort((a, b) => b.createdAt - a.createdAt).slice(0, 60).map(p => `<li><span>${p.kind === 'member' ? `${esc(p.name)} <small class="muted">${esc(cname(p.committee))}</small>` : `<strong>${esc(cname(p.committee))}</strong>`} — ${esc(p.reason)} <small class="muted">(${esc(p.by || '')})</small></span><span style="display:flex;gap:6px;align-items:center"><span class="badge ${p.amount < 0 ? 'wait' : 'lead'}">${p.amount > 0 ? '+' : ''}${p.amount}</span>${canDelPt(me, p) ? `<button class="btn sm del" data-del-pt="${esc(p.id)}">حذف</button>` : ''}</span></li>`).join('') || '<li class="muted">لا توجد نقاط مسجّلة.</li>';
 }
 
 // ===================== الشات العام =====================
@@ -628,6 +634,7 @@ function paintAll() {
     return `<tr data-uid="${esc(u.uid)}"><td><strong>${esc(u.name)}</strong> <span class="badge">${GENDERS[u.gender || 'm']}</span>${u.patrol ? ` <span class="badge">${esc(pname(u.patrol))}</span>` : ''}</td>
       <td><select data-f="role" ${locked ? 'disabled' : ''} aria-label="الدور">${roleOpts(u.role)}</select></td>
       <td><select data-f="committee" ${locked ? 'disabled' : ''} aria-label="اللجنة">${comOpts(u.committee)}</select></td>
+      <td><select data-f="pointsFor" ${!u.approved || u.role === 'beneficiary' ? 'disabled' : ''} aria-label="تسجيل النقاط">${'<option value="">—</option>' + COMMITTEES.map(x => `<option value="${x.id}" ${x.id === (u.pointsFor || '') ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></td>
       <td>${u.approved ? '<span class="badge lead">معتمد</span>' : '<span class="badge wait">معلّق</span>'}</td>
       <td>${locked ? '' : `<button class="btn sm" data-save="${esc(u.uid)}">حفظ</button> <button class="btn sm del" data-reject="${esc(u.uid)}">حذف</button>`}</td></tr>`;
   }).join('');
@@ -730,7 +737,7 @@ function bind() {
     if (gf) {
       e.preventDefault(); const u = comMembers.find(x => x.uid === gf.dataset.giveForm), amount = parseInt(gf.amount.value, 10);
       if (!u) return; if (!amount || Math.abs(amount) > 100) return toast('اكتب عدد نقاط بين 1 و 100 (أو بالسالب للخصم)', true);
-      busy(gf.querySelector('.btn'), async () => { try { await api.addPoints({ kind: 'member', uid: u.uid, name: u.name, committee: u.committee || '', amount, reason: gf.reason.value.trim(), by: me.name }); toast(`تم: ${amount > 0 ? '+' : ''}${amount} لـ ${u.name}`); renderCommittees(); } catch (e2) { toast(errMsg(e2), true); } });
+      busy(gf.querySelector('.btn'), async () => { try { await api.addPoints({ kind: 'member', uid: u.uid, name: u.name, committee: u.committee || '', amount, reason: gf.reason.value.trim(), by: me.name, byUid: me.uid }); toast(`تم: ${amount > 0 ? '+' : ''}${amount} لـ ${u.name}`); renderCommittees(); } catch (e2) { toast(errMsg(e2), true); } });
       return;
     }
     const f = e.target; if (!f.dataset.com) return; e.preventDefault();
@@ -752,10 +759,14 @@ function bind() {
       else if (d.demote) { b.disabled = true; await api.updateUser(d.demote, { approved: true, role: 'member', public: false }); toast('تم اعتماده كعضو'); renderAdmin(); }
       else if (d.reject) { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'متأكد؟'; return; } b.disabled = true; await api.deleteUser(d.reject); toast('تم الحذف'); renderAdmin(); }
       else if (d.save) {
-        const tr = b.closest('tr'), role = tr.querySelector('[data-f=role]').value, committee = tr.querySelector('[data-f=committee]').value;
+        const tr = b.closest('tr'), role = tr.querySelector('[data-f=role]')?.value, committee = tr.querySelector('[data-f=committee]')?.value, pointsFor = tr.querySelector('[data-f=pointsFor]').value;
         const u = allCache.find(x => x.uid === d.save);
-        const full = u.approved && seatsFull(u, role, committee); if (full) return toast(full, true);
-        b.disabled = true; await api.updateUser(d.save, { role, committee: NO_COMMITTEE.includes(role) ? '' : committee, public: !!u.approved && LEAD.includes(role) }); toast('تم الحفظ'); renderAdmin();
+        // مسجّل واحد لكل لجنة من كل جنس
+        const dup = pointsFor && allCache.find(x => x.uid !== u.uid && x.approved && x.pointsFor === pointsFor && (x.gender || 'm') === (u.gender || 'm'));
+        if (dup) return toast(`${cname(pointsFor)} (${GROUPS[u.gender || 'm']}) لها مسجّل نقاط: ${dup.name}`, true);
+        const upd = { pointsFor };
+        if (role) { const full = u.approved && seatsFull(u, role, committee); if (full) return toast(full, true); Object.assign(upd, { role, committee: NO_COMMITTEE.includes(role) ? '' : committee, public: !!u.approved && LEAD.includes(role) }); }
+        b.disabled = true; await api.updateUser(d.save, upd); toast('تم الحفظ'); renderAdmin();
       }
     } catch (e2) { b.disabled = false; toast(errMsg(e2), true); }
   });
