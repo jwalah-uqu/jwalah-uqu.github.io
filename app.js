@@ -85,7 +85,7 @@ async function busy(btn, fn) { btn.disabled = true; try { return await fn(); } f
 
 // ===================== طبقة البيانات: تجريبي =====================
 function DemoBackend() {
-  const KEY = 'jwalah-demo-v9', SKEY = 'jwalah-demo-session';
+  const KEY = 'jwalah-demo-v10', SKEY = 'jwalah-demo-session';
   const H123 = '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92';
   const now = Date.now(), day = 864e5;
   const P = (uid, name, role, committee, extra = {}) => ({ uid, name, role, committee, email: uid + '@demo.sa', pw: H123, approved: true, public: role !== 'member', gender: 'm', x: '', linkedin: '', major: '', createdAt: now, ...extra });
@@ -108,6 +108,9 @@ function DemoBackend() {
       { id: 'p1', kind: 'member', uid: 'q2', name: 'شهد النفيعي', committee: 'quality', amount: 3, reason: 'تنظيم فعالية', by: 'رهام فلاته', createdAt: now - day },
       { id: 'p2', kind: 'member', uid: 'pr1', name: 'هديل الدليوي', committee: 'pr', amount: 2, reason: 'تنسيق شراكة', by: 'رهام فلاته', createdAt: now },
       { id: 'p3', kind: 'committee', committee: 'comp', amount: 2, reason: 'تنظيم مسابقة', by: 'المثنى وترة', createdAt: now },
+      { id: 'p4', kind: 'member', uid: 'c1', name: 'حسان زوقر', committee: 'comp', amount: 5, reason: 'تنظيم مسابقة', by: 'رهام فلاته', createdAt: now },
+      { id: 'p5', kind: 'member', uid: 'hr2', name: 'حمزة مثنى', committee: 'hr', amount: 1, reason: 'حضور اجتماع', by: 'رهام فلاته', createdAt: now },
+      { id: 'p6', kind: 'member', uid: 'c2', name: 'ريتال الحربي', committee: 'comp', amount: 4, reason: 'تطوّع', by: 'رهام فلاته', createdAt: now },
     ],
     events: [
       { id: 'e1', title: 'لقاء تعريفي بنادي الجوالة', date: new Date(now + 3 * day).toISOString().slice(0, 10), time: '7 مساءً', place: 'مقر النادي', audience: 'all', committee: 'pr', desc: 'تعرّف على النادي ولجانه وبرنامج الفصل.', attendees: [], needVol: true, volNeeded: 8, volunteers: ['q1', 'c2'], comRoles: { pr: 'استقبال الضيوف والتنسيق', quality: 'تجهيز الركن والضيافة', media: 'التصوير والتغطية' }, createdAt: now },
@@ -275,7 +278,7 @@ function route() {
   if (p === 'join' && me) p = 'profile';
   if (p === 'profile' && !me) p = 'join';
   if (p === 'admin' && !isAdmin(me)) p = me ? 'home' : 'join';
-  if (p === 'points' && !isPointsTeam(me)) p = me ? 'home' : 'join';
+  if (p === 'points' && !me?.approved) p = me ? 'home' : 'join';
   if (p === 'chat' && !me?.approved) p = me ? 'home' : 'join';
   if (p !== 'chat' && chatUnsub) { chatUnsub(); chatUnsub = null; }
   if (p !== 'committees') closeComModal();
@@ -288,7 +291,7 @@ function route() {
 
 function paintNav() {
   $('#navJoin').hidden = !!me; $('#navMe').hidden = !me; $('#navAdmin').hidden = !isAdmin(me);
-  $('#navPoints').hidden = !isPointsTeam(me); $('#navChat').hidden = !me?.approved;
+  $('#navPoints').hidden = !me?.approved; $('#navChat').hidden = !me?.approved;
   if (me) $('#navName').textContent = (me.name || 'حسابي').split(' ')[0];
   $('#heroCta').hidden = !!me;
   $('#welcome').textContent = me ? `أهلًا وسهلًا ${(me.name || '').split(' ')[0]} 👋` : 'أهلًا وسهلًا بكم في منصة نادي الجوالة';
@@ -433,7 +436,7 @@ async function renderLeaders() {
 }
 
 // ===================== اللجان والنقاط =====================
-let openCom = null, comG = 'm';
+let openCom = null, comG = 'm', comMembers = [];
 const memberWord = n => n === 1 ? 'عضو' : n === 2 ? 'عضوان' : n >= 3 && n <= 10 ? 'أعضاء' : 'عضو';
 const pointWord = n => Math.abs(n) >= 3 && Math.abs(n) <= 10 ? 'نقاط' : 'نقطة';
 function comCard(c, i, top, tag) {
@@ -463,7 +466,6 @@ async function renderCommittees() {
   if (!me) html += '<div class="card pad section" style="text-align:center"><p>تفاصيل اللجان وأعضاؤها وإعلاناتها لأعضاء النادي.</p><a class="btn" href="#join">سجّل دخولك</a></div>';
   else if (!me.approved) html += '<p class="empty section">طلبك بانتظار اعتماد رئيس النادي، وبعدها تقدر تفتح تفاصيل اللجان.</p>';
   else html += '<p class="muted section" style="text-align:center">اضغط على أي لجنة عشان تشوف أعضاءها وإعلاناتها.</p>';
-  html += `<h3 class="group-t">الأرهط <span class="muted" style="font-size:14px;font-weight:500">فرق جانبية بجانب اللجان</span></h3>${patrolsHtml(members || pubLeaders, members)}`;
   box.innerHTML = html;
 
   // تفاصيل اللجنة تفتح في نافذة فوق الصفحة مباشرة
@@ -471,7 +473,7 @@ async function renderCommittees() {
   const c = COMMITTEES.find(x => x.id === openCom);
   const all = inCom(c.id).sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role]);
   const byG = g => all.filter(u => (u.gender || 'm') === g);
-  const list = byG(comG);
+  const list = byG(comG); comMembers = all;
   const canPost = isAdmin(me) || (isLead(me) && me.committee === c.id);
   const log = pts.filter(p => p.committee === c.id).sort((a, b) => b.createdAt - a.createdAt).slice(0, 5);
   const anns = await api.announcements(c.id).catch(() => []);
@@ -484,7 +486,8 @@ async function renderCommittees() {
           <button type="button" data-cg="m" aria-selected="${comG === 'm'}">الطلاب (${ar(byG('m').length)})</button>
           <button type="button" data-cg="f" aria-selected="${comG === 'f'}">الطالبات (${ar(byG('f').length)})</button>
         </div>
-        <ul class="names">${list.map(u => { const mp = memberPoints(pts, u.uid); return `<li><span>${esc(u.name)} <span class="badge ${LEAD.includes(u.role) ? 'lead' : ''}">${esc(roleName(u))}</span></span><span class="mpts" title="نقاط العضو"><b>${ar(mp)}</b> ${pointWord(mp)}</span></li>`; }).join('') || `<li class="muted">لا يوجد ${GROUPS[comG]} في هذه اللجنة بعد</li>`}</ul>
+        <ul class="names">${list.map(u => { const mp = memberPoints(pts, u.uid); return `<li class="mrow"><span>${esc(u.name)} <span class="badge ${LEAD.includes(u.role) ? 'lead' : ''}">${esc(roleName(u))}</span></span><span class="mright"><span class="mpts" title="نقاط العضو"><b>${ar(mp)}</b> ${pointWord(mp)}</span>${isPointsTeam(me) ? `<button type="button" class="give-b" data-give="${esc(u.uid)}" aria-label="إضافة نقاط لـ ${esc(u.name)}" title="إضافة نقاط">+</button>` : ''}</span>
+          ${isPointsTeam(me) ? `<form class="give-f" data-give-form="${esc(u.uid)}" hidden><input name="amount" type="number" min="-100" max="100" step="1" value="1" class="ltr" aria-label="عدد النقاط" required><input name="reason" maxlength="80" placeholder="السبب، مثال: تنظيم فعالية" aria-label="السبب" required><button class="btn sm gold">حفظ</button></form>` : ''}</li>`; }).join('') || `<li class="muted">لا يوجد ${GROUPS[comG]} في هذه اللجنة بعد</li>`}</ul>
         ${log.length ? `<p class="sub-t" style="margin-top:16px">آخر النقاط</p><ul class="names">${log.map(p => `<li><span>${esc(p.reason)}</span><span class="badge ${p.amount < 0 ? 'wait' : 'lead'}">${p.amount > 0 ? '+' : ''}${ar(p.amount)}</span></li>`).join('')}</ul>` : ''}
       </div>
       <div><p class="sub-t">إعلانات اللجنة</p><ul class="ann">${anns.map(a => annItem(a, canDelAnn(a))).join('') || '<li class="empty">لا توجد إعلانات.</li>'}</ul>
@@ -576,19 +579,26 @@ async function renderAdmin() {
   paintAll(); syncStats(allCache);
 }
 
-// ===================== تسجيل النقاط =====================
-let ptUsers = [];
+// ===================== لوحة النقاط =====================
+// أفضل 10 من الكل، وأفضل 5 طلاب وأفضل 5 طالبات
 async function renderPoints() {
-  if (!isPointsTeam(me)) return;
-  try { ptUsers = (await api.users()).filter(u => u.approved && u.committee && u.role !== 'beneficiary'); } catch (e) { toast(errMsg(e), true); return; }
-  const pts = await api.points().catch(() => []);
-  $('#ptMember').innerHTML = '<option value="">اختر العضو</option>' + COMMITTEES.map(c => {
-    const ms = ptUsers.filter(u => u.committee === c.id).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
-    return ms.length ? `<optgroup label="${esc(c.name)}">${ms.map(u => `<option value="${esc(u.uid)}">${esc(u.name)} (${GENDERS[u.gender || 'm']})</option>`).join('')}</optgroup>` : '';
-  }).join('');
-  const board = ptUsers.map(u => ({ u, p: memberPoints(pts, u.uid) })).sort((a, b) => b.p - a.p).slice(0, 10);
-  $('#ptBoard').innerHTML = board.map(({ u, p }, i) => `<li><span><b class="rk">${ar(i + 1)}</b> ${esc(u.name)} <small class="muted">${esc(cname(u.committee))}</small></span><span class="mpts"><b>${ar(p)}</b> ${pointWord(p)}</span></li>`).join('') || '<li class="muted">لا يوجد أعضاء بعد.</li>';
-  $('#ptLog').innerHTML = [...pts].sort((a, b) => b.createdAt - a.createdAt).map(p => `<li><span>${p.kind === 'member' ? `${esc(p.name)} <small class="muted">${esc(cname(p.committee))}</small>` : `<strong>${esc(cname(p.committee))}</strong>`} — ${esc(p.reason)} <small class="muted">(${esc(p.by || '')})</small></span><span style="display:flex;gap:6px;align-items:center"><span class="badge ${p.amount < 0 ? 'wait' : 'lead'}">${p.amount > 0 ? '+' : ''}${ar(p.amount)}</span><button class="btn sm del" data-del-pt="${esc(p.id)}">حذف</button></span></li>`).join('') || '<li class="muted">لا توجد نقاط مسجّلة.</li>';
+  if (!me?.approved) return;
+  const [users, pts] = await Promise.all([api.users().catch(() => []), api.points().catch(() => [])]);
+  const ranked = users.filter(u => u.approved && u.role !== 'beneficiary')
+    .map(u => ({ u, p: memberPoints(pts, u.uid) })).filter(x => x.p > 0)
+    .sort((a, b) => b.p - a.p || (a.u.name || '').localeCompare(b.u.name || '', 'ar'));
+  const sub = u => [roleName(u), u.committee ? cname(u.committee) : u.patrol ? pname(u.patrol) : ''].filter(Boolean).join(' · ');
+  const top10 = ranked.slice(0, 10), [p1, p2, p3] = top10;
+  const pod = (x, place) => x ? `<div class="pod p${place}"><div class="medal">${['🥇', '🥈', '🥉'][place - 1]}</div><div class="pav">${initial(x.u.name)}</div><b>${esc(x.u.name)}</b><small>${esc(sub(x.u))}</small><div class="ppts">${x.p} <span>${pointWord(x.p)}</span></div><div class="block">${place}</div></div>` : `<div class="pod p${place} empty-pod"><div class="block">${place}</div></div>`;
+  const row = (x, i) => `<li class="lrow ${x.u.uid === me.uid ? 'me' : ''}"><span class="rk">${i + 1}</span><span class="ln"><b>${esc(x.u.name)}</b><small>${esc(sub(x.u))}</small></span><span class="mpts"><b>${x.p}</b> ${pointWord(x.p)}</span></li>`;
+  const list5 = g => { const l = ranked.filter(x => (x.u.gender || 'm') === g).slice(0, 5); return l.length ? `<ol class="lboard">${l.map(row).join('')}</ol>` : '<p class="empty">ما فيه نقاط للحين.</p>'; };
+  const mine = ranked.findIndex(x => x.u.uid === me.uid);
+  $('#ptMine').innerHTML = me.role === 'beneficiary' ? '' : `نقاطك: <b>${memberPoints(pts, me.uid)}</b> ${mine >= 0 ? `· ترتيبك <b>${mine + 1}</b> في النادي` : ''}`;
+  $('#ptPodium').innerHTML = top10.length ? `<div class="podium">${pod(p2, 2)}${pod(p1, 1)}${pod(p3, 3)}</div>${top10.length > 3 ? `<ol class="lboard" start="4">${top10.slice(3).map((x, i) => row(x, i + 3)).join('')}</ol>` : ''}` : '<p class="empty">ما فيه نقاط للحين. فريق النقاط يضيفها من نافذة اللجنة جنب اسم العضو.</p>';
+  $('#ptM').innerHTML = list5('m'); $('#ptF').innerHTML = list5('f');
+  // سجل النقاط لفريق النقاط فقط
+  $('#ptLogCard').hidden = !isPointsTeam(me);
+  if (isPointsTeam(me)) $('#ptLog').innerHTML = [...pts].sort((a, b) => b.createdAt - a.createdAt).slice(0, 60).map(p => `<li><span>${p.kind === 'member' ? `${esc(p.name)} <small class="muted">${esc(cname(p.committee))}</small>` : `<strong>${esc(cname(p.committee))}</strong>`} — ${esc(p.reason)} <small class="muted">(${esc(p.by || '')})</small></span><span style="display:flex;gap:6px;align-items:center"><span class="badge ${p.amount < 0 ? 'wait' : 'lead'}">${p.amount > 0 ? '+' : ''}${p.amount}</span><button class="btn sm del" data-del-pt="${esc(p.id)}">حذف</button></span></li>`).join('') || '<li class="muted">لا توجد نقاط مسجّلة.</li>';
 }
 
 // ===================== الشات العام =====================
@@ -716,6 +726,13 @@ function bind() {
   };
   addEventListener('keydown', e => { if (e.key === 'Escape') closeComModal(); });
   document.addEventListener('submit', e => {
+    const gf = e.target.closest('[data-give-form]');
+    if (gf) {
+      e.preventDefault(); const u = comMembers.find(x => x.uid === gf.dataset.giveForm), amount = parseInt(gf.amount.value, 10);
+      if (!u) return; if (!amount || Math.abs(amount) > 100) return toast('اكتب عدد نقاط بين 1 و 100 (أو بالسالب للخصم)', true);
+      busy(gf.querySelector('.btn'), async () => { try { await api.addPoints({ kind: 'member', uid: u.uid, name: u.name, committee: u.committee || '', amount, reason: gf.reason.value.trim(), by: me.name }); toast(`تم: ${amount > 0 ? '+' : ''}${amount} لـ ${u.name}`); renderCommittees(); } catch (e2) { toast(errMsg(e2), true); } });
+      return;
+    }
     const f = e.target; if (!f.dataset.com) return; e.preventDefault();
     busy(f.querySelector('.btn'), async () => { try { await api.addAnnouncement({ committee: f.dataset.com, text: f.text.value.trim(), authorUid: me.uid, authorName: me.name }); toast('تم نشر إعلان اللجنة'); renderCommittees(); } catch (e2) { toast(errMsg(e2), true); } });
   });
@@ -749,6 +766,8 @@ function bind() {
     const o = e.target.closest('[data-open]');
     if (o) { if (!me?.approved) { location.hash = 'join'; return; } openCom = o.dataset.open; comG = me?.gender || 'm'; renderCommittees(); return; }
     if (e.target.closest('#comModalX') || e.target.id === 'comModal') { closeComModal(); return; }
+    const gb = e.target.closest('[data-give]');
+    if (gb) { const f = document.querySelector(`[data-give-form="${CSS.escape(gb.dataset.give)}"]`); if (f) { f.hidden = !f.hidden; if (!f.hidden) f.reason.focus(); } return; }
     const cg = e.target.closest('[data-cg]'); if (cg) { comG = cg.dataset.cg; renderCommittees(); }
   });
   document.querySelectorAll('.colSel').forEach(sel => {
@@ -758,7 +777,7 @@ function bind() {
   const comOpts = '<option value="">—</option>' + COMMITTEES.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
   $('#evCom').innerHTML = comOpts;
   $('#evRoles').innerHTML = COMMITTEES.map(c => `<label>${esc(c.name)}<input name="role_${c.id}" maxlength="200" placeholder="مثال: التنظيم والاستقبال"></label>`).join('');
-  $('#evForm').needVol.onchange = e => { $('#volWrap').hidden = !e.target.checked; $('#evForm').volNeeded.required = e.target.checked; }; $('#ptCom').innerHTML = COMMITTEES.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  $('#evForm').needVol.onchange = e => { $('#volWrap').hidden = !e.target.checked; $('#evForm').volNeeded.required = e.target.checked; };
   $('#evForm').onsubmit = e => {
     e.preventDefault(); const f = e.target;
     const needVol = f.needVol.checked, volNeeded = needVol ? parseInt(f.volNeeded.value, 10) || 0 : 0;
@@ -766,18 +785,6 @@ function bind() {
     const comRoles = {}; COMMITTEES.forEach(c => { const v = (f['role_' + c.id]?.value || '').trim(); if (v) comRoles[c.id] = v.slice(0, 200); });
     const ev = { title: f.title.value.trim(), date: f.date.value, time: f.time.value.trim(), place: f.place.value.trim(), audience: f.audience.value, committee: f.committee.value, desc: f.desc.value.trim(), by: me.uid, needVol, volNeeded, comRoles };
     busy(f.querySelector('.btn'), async () => { try { await api.addEvent(ev); f.reset(); $('#evAdd').open = false; renderEvents(); toast('تمت إضافة الفعالية'); } catch (e2) { toast(errMsg(e2), true); } });
-  };
-  const syncKind = () => { const m = $('#ptForm').kind.value === 'member'; $('#ptMemberWrap').hidden = !m; $('#ptComWrap').hidden = m; $('#ptMember').required = m; };
-  $('#ptForm').addEventListener('change', e => { if (e.target.name === 'kind') syncKind(); }); syncKind();
-  $('#ptForm').onsubmit = e => {
-    e.preventDefault(); const f = e.target, amount = parseInt(f.amount.value, 10);
-    if (!amount || Math.abs(amount) > 100) return toast('اكتب عدد نقاط بين 1 و 100 (أو بالسالب للخصم)', true);
-    let entry;
-    if (f.kind.value === 'member') {
-      const u = ptUsers.find(x => x.uid === f.member.value); if (!u) return toast('اختر العضو', true);
-      entry = { kind: 'member', uid: u.uid, name: u.name, committee: u.committee };
-    } else entry = { kind: 'committee', committee: f.committee.value };
-    busy(f.querySelector('.btn'), async () => { try { await api.addPoints({ ...entry, amount, reason: f.reason.value.trim(), by: me.name }); f.reason.value = ''; toast('تم تسجيل النقاط'); renderPoints(); } catch (e2) { toast(errMsg(e2), true); } });
   };
   $('#chatForm').onsubmit = e => {
     e.preventDefault(); const f = e.target, text = f.text.value.trim(); if (!text) return;

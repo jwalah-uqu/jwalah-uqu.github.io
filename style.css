@@ -335,3 +335,32 @@ body.noscroll{overflow:hidden}
 @keyframes pop{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
 @media(prefers-reduced-motion:reduce){.modal-in{animation:none}}
 @media(max-width:600px){.modal{padding:0}.modal-in{border-radius:0;min-height:100%}}
+
+/* لوحة النقاط */
+.board-card{background:linear-gradient(180deg,color-mix(in srgb,#B08B44 10%,var(--panel)),var(--panel))}
+.podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end;max-width:720px;margin:6px auto 18px}
+.pod{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px}
+.pod .medal{font-size:30px;line-height:1}
+.pav{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font-size:26px;font-weight:800;color:#fff;background:linear-gradient(140deg,#00676E,#03252F);border:3px solid #B08B44}
+.p1 .pav{width:80px;height:80px;font-size:32px}
+.pod b{font-size:16px;line-height:1.3}.pod small{color:var(--muted);font-size:12.5px;line-height:1.4}
+.ppts{font-weight:800;color:#B08B44;font-size:22px}.ppts span{font-size:13px;font-weight:600}
+.pod .block{width:100%;border-radius:14px 14px 0 0;background:linear-gradient(180deg,#00676E,#08424D);color:#F5EDE2;font-weight:800;font-size:26px;display:grid;place-items:center;margin-top:6px}
+.p1 .block{height:110px;background:linear-gradient(180deg,#B08B44,#8a6c33)}.p2 .block{height:80px}.p3 .block{height:60px}
+.empty-pod .block{opacity:.35}
+.lboard{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.lrow{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:14px;background:var(--soft);border:1px solid var(--line)}
+.lrow.me{border-color:#B08B44;box-shadow:0 0 0 2px color-mix(in srgb,#B08B44 30%,transparent)}
+.lrow .rk{flex:none;width:30px;height:30px;border-radius:9px;background:#00676E;color:#fff;display:grid;place-items:center;font-weight:800;font-size:14px}
+.lrow .ln{flex:1;display:grid;line-height:1.35}.lrow .ln small{color:var(--muted);font-size:12.5px}
+.lboard .lrow:nth-child(1) .rk{background:#B08B44}
+/* زر النقاط جنب الاسم */
+.mrow{flex-wrap:wrap}
+.mright{display:flex;align-items:center;gap:8px}
+.give-b{width:30px;height:30px;border-radius:50%;border:0;background:#B08B44;color:#fff;font-size:20px;font-weight:800;line-height:1;cursor:pointer;display:grid;place-items:center}
+.give-b:hover{filter:brightness(1.1)}
+.give-f{flex-basis:100%;display:flex;gap:6px;margin-top:8px;grid-template-columns:none}
+.give-f[hidden]{display:none}
+.give-f input{min-height:38px;padding:6px 10px;font-size:15px}
+.give-f input[name=amount]{width:74px;flex:none}.give-f input[name=reason]{flex:1}
+@media(max-width:520px){.podium{gap:6px}.pav{width:50px;height:50px;font-size:20px}.p1 .pav{width:62px;height:62px}.pod b{font-size:14px}}
