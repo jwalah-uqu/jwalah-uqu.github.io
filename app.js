@@ -47,7 +47,7 @@ const isAdmin = u => !!u && u.approved && ADMIN.includes(u.role);
 const isPointsAll = u => isAdmin(u) || (!!u && u.approved && u.committee === 'hr' && ['leader', 'deputy'].includes(u.role));
 // مسجّلو النقاط (8): كل واحد مسؤول عن لجنة وحدة (pointsFor) ويسجّل لأعضائها من نفس جنسه
 const isPointsTeam = u => isPointsAll(u) || (!!u && u.approved && !!u.pointsFor);
-const canGive = (u, target) => !!u && !!target && (isPointsAll(u) || (u.approved && !!u.pointsFor && u.pointsFor === target.committee && (u.gender || 'm') === (target.gender || 'm')));
+const canGive = (u, target) => !!u && !!target && (isPointsAll(u) || (u.approved && !!u.pointsFor && u.uid !== target.uid && u.pointsFor === target.committee && (u.gender || 'm') === (target.gender || 'm')));
 const canDelPt = (u, p) => isPointsAll(u) || (!!u && p.byUid === u.uid);
 // مستشار النادي ومشرفوه
 const STAFF = [
@@ -89,7 +89,7 @@ async function busy(btn, fn) { btn.disabled = true; try { return await fn(); } f
 
 // ===================== طبقة البيانات: تجريبي =====================
 function DemoBackend() {
-  const KEY = 'jwalah-demo-v11', SKEY = 'jwalah-demo-session';
+  const KEY = 'jwalah-demo-v13', SKEY = 'jwalah-demo-session';
   const H123 = '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92';
   const now = Date.now(), day = 864e5;
   const P = (uid, name, role, committee, extra = {}) => ({ uid, name, role, committee, email: uid + '@demo.sa', pw: H123, approved: true, public: role !== 'member', gender: 'm', x: '', linkedin: '', major: '', createdAt: now, ...extra });
@@ -97,10 +97,10 @@ function DemoBackend() {
     users: [
       P('president', 'المثنى وترة', 'president', ''),
       P('vp1', 'أصيل بادحدح', 'vp', '', { x: 'https://x.com/aseell8s' }), P('vp2', 'دينا عزالدين', 'vp', '', { gender: 'f' }),
-      P('pr1', 'هديل الدليوي', 'leader', 'pr', { gender: 'f' }), P('pr2', 'حسن مختار', 'deputy', 'pr'),
+      P('pr1', 'هديل الدليوي', 'leader', 'pr', { gender: 'f' }), P('pr2', 'حسن مختار', 'deputy', 'pr', { pointsFor: 'quality' }),
       P('q1', 'نواف الزهراني', 'leader', 'quality'), P('q2', 'شهد النفيعي', 'deputy', 'quality', { gender: 'f' }),
       P('c1', 'حسان زوقر', 'leader', 'comp'), P('c2', 'ريتال الحربي', 'deputy', 'comp', { gender: 'f' }),
-      P('hr1', 'رهام فلاته', 'leader', 'hr', { gender: 'f', pointsFor: 'quality' }), P('hr2', 'حمزة مثنى', 'deputy', 'hr', { pointsFor: 'quality' }),
+      P('hr1', 'رهام فلاته', 'leader', 'hr', { gender: 'f' }), P('hr2', 'حمزة مثنى', 'deputy', 'hr'),
       P('pt1', 'سلمان العصيمي', 'patrol_leader', '', { patrol: 'makkah' }), P('pt2', 'نواف الشمراني', 'patrol_leader', '', { patrol: 'qimma' }), P('pt3', 'عوض شراب', 'patrol_leader', '', { patrol: 'jood' }),
       P('pt4', 'جنى عابد', 'patrol_leader', '', { patrol: 'himma', gender: 'f' }), P('pt5', 'ريتاج شعيري', 'patrol_leader', '', { patrol: 'nukhba', gender: 'f' }), P('pt6', 'سديم الثبيتي', 'patrol_leader', '', { patrol: 'aoun', gender: 'f' }),
     ],
