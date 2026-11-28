@@ -324,3 +324,14 @@ footer small{opacity:.75;font-size:13px}
 .crole{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:10px;font-size:14.5px;padding:6px 10px;border-radius:10px;border:1px solid var(--line)}
 .crole b{color:var(--teal)}
 @media(max-width:600px){.crole{grid-template-columns:minmax(0,1fr)}}
+
+/* نافذة تفاصيل اللجنة */
+.modal{position:fixed;inset:0;z-index:60;background:rgba(3,37,47,.55);backdrop-filter:blur(3px);display:flex;align-items:flex-start;justify-content:center;padding:clamp(12px,5vh,60px) 12px;overflow-y:auto}
+.modal[hidden]{display:none!important}
+.modal-in{position:relative;width:min(960px,100%);margin:auto 0;animation:pop .18s ease-out}
+.modal-x{position:absolute;top:10px;inset-inline-end:12px;z-index:2;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:24px;line-height:1;cursor:pointer}
+.modal .com-h{padding-inline-end:64px}
+body.noscroll{overflow:hidden}
+@keyframes pop{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.modal-in{animation:none}}
+@media(max-width:600px){.modal{padding:0}.modal-in{border-radius:0;min-height:100%}}

@@ -188,6 +188,7 @@ async function FirebaseBackend(cfg) {
   await Promise.all([loadScript(V + 'firebase-auth-compat.js'), loadScript(V + 'firebase-firestore-compat.js')]);
   firebase.initializeApp(cfg);
   const auth = firebase.auth(), fs = firebase.firestore();
+  try { fs.enablePersistence({ synchronizeTabs: true }).catch(() => {}); } catch {}
   const users = fs.collection('users'), annC = fs.collection('announcements'), twC = fs.collection('tweets');
   const docs = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
   let cb = () => {};
@@ -239,6 +240,28 @@ async function FirebaseBackend(cfg) {
   };
 }
 
+// ===================== تسريع: تخزين مؤقت للقراءات =====================
+// القراءة تنحفظ 30 ثانية، وأي كتابة أو تسجيل دخول/خروج يمسح المخزّن
+function withCache(raw) {
+  const store = new Map(), TTL = 30000;
+  const reads = ['users', 'points', 'stats', 'events', 'tweets', 'publicLeaders', 'announcements'];
+  const passthrough = ['mode', 'onAuth', 'watchChat'];
+  const out = {};
+  for (const k of Object.keys(raw)) {
+    const v = raw[k];
+    if (typeof v !== 'function' || passthrough.includes(k)) { out[k] = v; continue; }
+    if (reads.includes(k)) out[k] = (...a) => {
+      const key = k + JSON.stringify(a), hit = store.get(key);
+      if (hit && Date.now() - hit.t < TTL) return hit.p;
+      const p = v(...a); store.set(key, { p, t: Date.now() }); p.catch(() => store.delete(key)); return p;
+    };
+    else out[k] = async (...a) => { try { return await v(...a); } finally { store.clear(); } };
+  }
+  out.onAuth = f => raw.onAuth(u => { store.clear(); f(u); });
+  out.clearCache = () => store.clear();
+  return out;
+}
+
 // ===================== الحالة والتوجيه =====================
 let api, me = null;
 const PAGES = ['home', 'about', 'leaders', 'committees', 'events', 'chat', 'points', 'join', 'profile', 'admin'];
@@ -255,6 +278,7 @@ function route() {
   if (p === 'points' && !isPointsTeam(me)) p = me ? 'home' : 'join';
   if (p === 'chat' && !me?.approved) p = me ? 'home' : 'join';
   if (p !== 'chat' && chatUnsub) { chatUnsub(); chatUnsub = null; }
+  if (p !== 'committees') closeComModal();
   const changed = p !== current; current = p;
   document.querySelectorAll('.page').forEach(s => s.hidden = s.dataset.page !== p);
   document.querySelectorAll('#links a').forEach(a => a.classList.toggle('on', a.dataset.p === p));
@@ -285,11 +309,12 @@ async function syncStats(users) {
   try { const st = calcStats(users), old = await api.stats() || {}; if (Object.keys(st).some(k => old[k] !== st[k])) await api.saveStats(st); } catch {}
 }
 async function renderStats() {
-  let st = null;
-  if (isLead(me)) { try { const us = await api.users(); st = calcStats(us); syncStats(us); } catch {} }
-  if (!st) st = await api.stats().catch(() => null);
-  const pts = await api.points().catch(() => []);
-  const evs = await api.events().catch(() => []);
+  const [us, st0, pts, evs] = await Promise.all([
+    isLead(me) ? api.users().catch(() => null) : Promise.resolve(null),
+    api.stats().catch(() => null), api.points().catch(() => []), api.events().catch(() => []),
+  ]);
+  let st = st0;
+  if (us) { st = calcStats(us); syncStats(us); }
   const today = new Date().toISOString().slice(0, 10);
   const items = [
     ['أعضاء النادي', st ? st.members : '—'],
@@ -344,7 +369,12 @@ async function renderTweets() {
 function twGo(i) {
   if (!twCount) return; twIdx = (i + twCount) % twCount;
   const t = $('#twTrack'), el = t.children[twIdx];
-  if (el) t.scrollTo({ left: el.offsetLeft - t.offsetLeft, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  if (el) {
+    // نحسب المسافة من مكان التغريدة الفعلي على الشاشة (يشتغل في كل المتصفحات مع الاتجاه العربي)
+    const tr = t.getBoundingClientRect(), er = el.getBoundingClientRect();
+    const dx = getComputedStyle(t).direction === 'rtl' ? er.right - tr.right : er.left - tr.left;
+    t.scrollBy({ left: dx, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
   [...$('#twDots').children].forEach((d, k) => d.classList.toggle('on', k === twIdx));
 }
 function annItem(a, canDel) {
@@ -417,32 +447,37 @@ function comCard(c, i, top, tag) {
 }
 async function renderCommittees() {
   const box = $('#comBox');
-  box.innerHTML = '<p class="empty">جارٍ التحميل…</p>';
-  const pts = await api.points().catch(() => []);
+  if (!box.children.length) box.innerHTML = '<p class="empty">جارٍ التحميل…</p>';
+  // نجيب كل البيانات مع بعض بدل وحدة ورا الثانية
+  const [pts, members] = await Promise.all([
+    api.points().catch(() => []),
+    me?.approved ? api.users().catch(() => null) : Promise.resolve(null),
+  ]);
+  if (members) syncStats(members);
+  const [st, pubLeaders] = members ? [null, []] : await Promise.all([api.stats().catch(() => null), api.publicLeaders().catch(() => [])]);
   const total = id => pts.filter(p => p.committee === id).reduce((s, p) => s + (+p.amount || 0), 0);
-  let members = null;
-  if (me?.approved) { try { members = await api.users(); syncStats(members); } catch {} }
-  const st = members ? null : await api.stats().catch(() => null);
-  const pubLeaders = members ? [] : await api.publicLeaders().catch(() => []);
   const inCom = id => (members || []).filter(u => u.committee === id && u.approved && u.role !== 'beneficiary');
   const ranked = COMMITTEES.map(c => ({ ...c, pts: total(c.id), n: members ? inCom(c.id).length : comCount(st, c.id) })).sort((a, b) => b.pts - a.pts);
   const top = ranked[0]?.pts > 0 ? ranked[0].id : null;
-  let html = `<div class="ccards">${ranked.map((c, i) => comCard(c, i, top, 'button')).join('')}</div><h3 class="group-t">الأرهط <span class="muted" style="font-size:14px;font-weight:500">فرق جانبية بجانب اللجان</span></h3>${patrolsHtml(members || pubLeaders, members)}`;
+  let html = `<div class="ccards">${ranked.map((c, i) => comCard(c, i, top, 'button')).join('')}</div>`;
+  if (!me) html += '<div class="card pad section" style="text-align:center"><p>تفاصيل اللجان وأعضاؤها وإعلاناتها لأعضاء النادي.</p><a class="btn" href="#join">سجّل دخولك</a></div>';
+  else if (!me.approved) html += '<p class="empty section">طلبك بانتظار اعتماد رئيس النادي، وبعدها تقدر تفتح تفاصيل اللجان.</p>';
+  else html += '<p class="muted section" style="text-align:center">اضغط على أي لجنة عشان تشوف أعضاءها وإعلاناتها.</p>';
+  html += `<h3 class="group-t">الأرهط <span class="muted" style="font-size:14px;font-weight:500">فرق جانبية بجانب اللجان</span></h3>${patrolsHtml(members || pubLeaders, members)}`;
+  box.innerHTML = html;
 
-  if (!me) { box.innerHTML = html + '<div class="card pad section" style="text-align:center"><p>تفاصيل اللجان وأعضاؤها وإعلاناتها لأعضاء النادي.</p><a class="btn" href="#join">سجّل دخولك</a></div>'; return; }
-  if (!me.approved) { box.innerHTML = html + '<p class="empty section">طلبك بانتظار اعتماد رئيس النادي، وبعدها تقدر تفتح تفاصيل اللجان.</p>'; return; }
-  if (!openCom) { box.innerHTML = html + '<p class="empty section">اضغط على أي لجنة عشان تشوف أعضاءها وإعلاناتها.</p>'; return; }
-
+  // تفاصيل اللجنة تفتح في نافذة فوق الصفحة مباشرة
+  if (!openCom || !me?.approved) return closeComModal(true);
   const c = COMMITTEES.find(x => x.id === openCom);
   const all = inCom(c.id).sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role]);
   const byG = g => all.filter(u => (u.gender || 'm') === g);
   const list = byG(comG);
   const canPost = isAdmin(me) || (isLead(me) && me.committee === c.id);
   const log = pts.filter(p => p.committee === c.id).sort((a, b) => b.createdAt - a.createdAt).slice(0, 5);
-  let anns = [];
-  try { anns = await api.announcements(c.id); } catch {}
-  html += `<article class="card com section" id="comDetail">
-    <div class="com-h"><h3>${esc(c.name)}</h3><span class="count">${ar(total(c.id))} ${pointWord(total(c.id))} · ${ar(all.length)} ${memberWord(all.length)}</span></div>
+  const anns = await api.announcements(c.id).catch(() => []);
+  const modal = $('#comModal');
+  $('#comModalBody').innerHTML = `
+    <div class="com-h"><h3 id="comModalT">${esc(c.name)}</h3><span class="count">${ar(total(c.id))} ${pointWord(total(c.id))} · ${ar(all.length)} ${memberWord(all.length)}</span></div>
     <div class="com-b">
       <div>
         <div class="tabs gsw" role="tablist">
@@ -454,8 +489,13 @@ async function renderCommittees() {
       </div>
       <div><p class="sub-t">إعلانات اللجنة</p><ul class="ann">${anns.map(a => annItem(a, canDelAnn(a))).join('') || '<li class="empty">لا توجد إعلانات.</li>'}</ul>
       ${canPost ? `<details class="add"><summary>إعلان جديد للجنة</summary><form data-com="${esc(c.id)}"><textarea name="text" required maxlength="600" aria-label="نص الإعلان"></textarea><button class="btn">نشر</button></form></details>` : ''}</div>
-    </div></article>`;
-  box.innerHTML = html;
+    </div>`;
+  if (modal.hidden) { modal.hidden = false; document.body.classList.add('noscroll'); $('#comModalX').focus(); }
+}
+function closeComModal(silent) {
+  const m = $('#comModal'); if (m.hidden) return;
+  m.hidden = true; document.body.classList.remove('noscroll');
+  if (!silent) { openCom = null; document.querySelectorAll('.ccard.open').forEach(c => { c.classList.remove('open'); c.setAttribute('aria-expanded', 'false'); }); }
 }
 
 // ===================== الفعاليات =====================
@@ -674,7 +714,8 @@ function bind() {
     e.preventDefault(); const f = e.target;
     busy(f.querySelector('.btn'), async () => { try { await api.addAnnouncement({ committee: 'general', text: f.text.value.trim(), authorUid: me.uid, authorName: me.name }); f.reset(); $('#annAdd').open = false; renderHomeAnn(); toast('تم نشر الإعلان'); } catch (e2) { toast(errMsg(e2), true); } });
   };
-  $('#comBox').addEventListener('submit', e => {
+  addEventListener('keydown', e => { if (e.key === 'Escape') closeComModal(); });
+  document.addEventListener('submit', e => {
     const f = e.target; if (!f.dataset.com) return; e.preventDefault();
     busy(f.querySelector('.btn'), async () => { try { await api.addAnnouncement({ committee: f.dataset.com, text: f.text.value.trim(), authorUid: me.uid, authorName: me.name }); toast('تم نشر إعلان اللجنة'); renderCommittees(); } catch (e2) { toast(errMsg(e2), true); } });
   });
@@ -706,7 +747,8 @@ function bind() {
   document.addEventListener('click', e => {
     const t = e.target.closest('.gtabs button'); if (t) { const pg = t.closest('.gtabs').dataset.page; gState[pg] = t.dataset.g; RENDER[pg](); return; }
     const o = e.target.closest('[data-open]');
-    if (o) { openCom = openCom === o.dataset.open ? null : o.dataset.open; comG = me?.gender || 'm'; renderCommittees().then(() => $('#comDetail')?.scrollIntoView({ behavior: 'smooth', block: 'start' })); return; }
+    if (o) { if (!me?.approved) { location.hash = 'join'; return; } openCom = o.dataset.open; comG = me?.gender || 'm'; renderCommittees(); return; }
+    if (e.target.closest('#comModalX') || e.target.id === 'comModal') { closeComModal(); return; }
     const cg = e.target.closest('[data-cg]'); if (cg) { comG = cg.dataset.cg; renderCommittees(); }
   });
   document.querySelectorAll('.colSel').forEach(sel => {
@@ -747,8 +789,6 @@ function bind() {
   $('#twTrack').addEventListener('keydown', e => { if (e.key === 'ArrowLeft') twGo(twIdx + 1); if (e.key === 'ArrowRight') twGo(twIdx - 1); });
   const tw = $('#twTrack');
   tw.addEventListener('pointerdown', () => twHold(10000));
-  tw.addEventListener('mouseenter', () => twHold(0));
-  tw.addEventListener('mouseleave', () => twHold(2500));
   tw.addEventListener('touchstart', () => twHold(10000), { passive: true });
   // لو حرّك أحد التغريدات بيده، النقاط تتبع التغريدة الظاهرة
   let twScrollT; tw.addEventListener('scroll', () => { clearTimeout(twScrollT); twScrollT = setTimeout(() => {
@@ -765,9 +805,9 @@ function bind() {
   renderAboutOnce(); bind();
   const cfg = window.FIREBASE_CONFIG;
   if (cfg && cfg.apiKey) {
-    try { api = await FirebaseBackend(cfg); console.info('[jwalah] متصل بـ Firebase:', cfg.projectId); }
+    try { api = withCache(await FirebaseBackend(cfg)); console.info('[jwalah] متصل بـ Firebase:', cfg.projectId); }
     catch (e) { console.error('[jwalah] فشل تحميل Firebase', e); toast('تعذّر الاتصال بالخادم، تأكد من الإنترنت وحدّث الصفحة', true); return; }
-  } else { api = DemoBackend(); console.warn('[jwalah] وضع تجريبي: firebase-config.js فاضي أو غير موجود'); }
+  } else { api = withCache(DemoBackend()); console.warn('[jwalah] وضع تجريبي: firebase-config.js فاضي أو غير موجود'); }
   let first = true;
   api.onAuth(u => { me = u; paintNav(); if (first) { first = false; route(); } else route(); });
 })();
