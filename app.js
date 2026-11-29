@@ -584,28 +584,36 @@ async function renderAdmin() {
 }
 
 // ===================== لوحة النقاط =====================
-// أفضل 10 من الكل، وأفضل 5 طلاب وأفضل 5 طالبات
+// توب 10 في النادي، والأعلى في كل لجنة (مع مجموع نقاط اللجنة)
+const MEDALS = ['🥇', '🥈', '🥉'];
+function lbRow(x, i, compact) {
+  const mine = x.u.uid === me?.uid;
+  return `<li class="lb ${i < 3 ? 'm' + (i + 1) : ''} ${mine ? 'me' : ''}">
+    <span class="lb-r">${i < 3 ? MEDALS[i] : i + 1}</span>
+    <span class="lb-av">${initial(x.u.name)}</span>
+    <span class="lb-n"><b>${esc(x.u.name)}${mine ? ' <i class="you">أنت</i>' : ''}</b>${compact ? '' : `<small>${esc(x.u.committee ? cname(x.u.committee) : roleName(x.u))}</small>`}</span>
+    <span class="lb-p"><b>${x.p}</b> ${pointWord(x.p)}</span></li>`;
+}
 async function renderPoints() {
   if (!me?.approved) return;
   const [users, pts] = await Promise.all([api.users().catch(() => []), api.points().catch(() => [])]);
   const ranked = users.filter(u => u.approved && u.role !== 'beneficiary')
     .map(u => ({ u, p: memberPoints(pts, u.uid) })).filter(x => x.p > 0)
     .sort((a, b) => b.p - a.p || (a.u.name || '').localeCompare(b.u.name || '', 'ar'));
-  const sub = u => [roleName(u), u.committee ? cname(u.committee) : u.patrol ? pname(u.patrol) : ''].filter(Boolean).join(' · ');
-  const top10 = ranked.slice(0, 10), [p1, p2, p3] = top10;
-  const pod = (x, place) => x ? `<div class="pod p${place}"><div class="medal">${['🥇', '🥈', '🥉'][place - 1]}</div><div class="pav">${initial(x.u.name)}</div><b>${esc(x.u.name)}</b><small>${esc(sub(x.u))}</small><div class="ppts">${x.p} <span>${pointWord(x.p)}</span></div><div class="block">${place}</div></div>` : `<div class="pod p${place} empty-pod"><div class="block">${place}</div></div>`;
-  const row = (x, i) => `<li class="lrow ${x.u.uid === me.uid ? 'me' : ''}"><span class="rk">${i + 1}</span><span class="ln"><b>${esc(x.u.name)}</b><small>${esc(sub(x.u))}</small></span><span class="mpts"><b>${x.p}</b> ${pointWord(x.p)}</span></li>`;
-  const list5 = g => { const l = ranked.filter(x => (x.u.gender || 'm') === g).slice(0, 5); return l.length ? `<ol class="lboard">${l.map(row).join('')}</ol>` : '<p class="empty">ما فيه نقاط للحين.</p>'; };
-  const mine = ranked.findIndex(x => x.u.uid === me.uid);
-  $('#ptMine').innerHTML = me.role === 'beneficiary' ? '' : `نقاطك: <b>${memberPoints(pts, me.uid)}</b> ${mine >= 0 ? `· ترتيبك <b>${mine + 1}</b> في النادي` : ''}`;
-  $('#ptPodium').innerHTML = top10.length ? `<div class="podium">${pod(p2, 2)}${pod(p1, 1)}${pod(p3, 3)}</div>${top10.length > 3 ? `<ol class="lboard" start="4">${top10.slice(3).map((x, i) => row(x, i + 3)).join('')}</ol>` : ''}` : '<p class="empty">ما فيه نقاط للحين. فريق النقاط يضيفها من نافذة اللجنة جنب اسم العضو.</p>';
-  $('#ptM').innerHTML = list5('m'); $('#ptF').innerHTML = list5('f');
-  // سجل النقاط لفريق النقاط فقط
-  $('#ptLogCard').hidden = !isPointsTeam(me);
+  $('#ptTop').innerHTML = ranked.length ? ranked.slice(0, 10).map((x, i) => lbRow(x, i)).join('') : '<li class="empty">ما فيه نقاط للحين.</li>';
+  const comTotal = id => pts.filter(p => p.committee === id).reduce((s, p) => s + (+p.amount || 0), 0);
+  $('#ptComs').innerHTML = COMMITTEES.map(c => ({ c, t: comTotal(c.id), top: ranked.filter(x => x.u.committee === c.id).slice(0, 3) }))
+    .sort((a, b) => b.t - a.t)
+    .map(({ c, t, top }) => `<div class="card lbc"><div class="lbc-h"><h3>${esc(c.name)}</h3><span><b>${t}</b> ${pointWord(t)}</span></div>
+      <ol class="lbl">${top.map((x, i) => lbRow(x, i, true)).join('') || '<li class="empty">ما فيه نقاط للحين.</li>'}</ol></div>`).join('');
+  // لفريق النقاط: توضيح الصلاحية + سجل النقاط
   $('#ptRole').innerHTML = isAdmin(me) ? 'أنت من الرئاسة: تقدر تسجّل نقاط لكل الأعضاء، وتحدد مسجّلي النقاط من لوحة الإدارة.' : isPointsAll(me) ? 'أنت من لجنة التقنية والموارد البشرية: تقدر تسجّل نقاط لكل الأعضاء من نافذة اللجنة بزر ➕ جنب الاسم.' : me.pointsFor ? `أنت ${me.gender === 'f' ? 'مسجّلة' : 'مسجّل'} نقاط <b>${esc(cname(me.pointsFor))}</b> — ${GROUPS[me.gender || 'm']}. سجّل من نافذة اللجنة بزر ➕ جنب الاسم.` : '';
   $('#ptRole').hidden = !isPointsTeam(me);
+  $('#ptLogCard').hidden = !isPointsTeam(me);
   if (isPointsTeam(me)) $('#ptLog').innerHTML = [...pts].filter(p => isPointsAll(me) || p.byUid === me.uid).sort((a, b) => b.createdAt - a.createdAt).slice(0, 60).map(p => `<li><span>${p.kind === 'member' ? `${esc(p.name)} <small class="muted">${esc(cname(p.committee))}</small>` : `<strong>${esc(cname(p.committee))}</strong>`} — ${esc(p.reason)} <small class="muted">(${esc(p.by || '')})</small></span><span style="display:flex;gap:6px;align-items:center"><span class="badge ${p.amount < 0 ? 'wait' : 'lead'}">${p.amount > 0 ? '+' : ''}${p.amount}</span>${canDelPt(me, p) ? `<button class="btn sm del" data-del-pt="${esc(p.id)}">حذف</button>` : ''}</span></li>`).join('') || '<li class="muted">لا توجد نقاط مسجّلة.</li>';
 }
+// اللوحة تتحدث لحالها كل 20 ثانية وهي مفتوحة
+setInterval(() => { if (current === 'points' && !document.hidden && api) { api.clearCache?.(); renderPoints(); } }, 20000);
 
 // ===================== الشات العام =====================
 let chatList = [];

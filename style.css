@@ -364,3 +364,25 @@ body.noscroll{overflow:hidden}
 .give-f input{min-height:38px;padding:6px 10px;font-size:15px}
 .give-f input[name=amount]{width:74px;flex:none}.give-f input[name=reason]{flex:1}
 @media(max-width:520px){.podium{gap:6px}.pav{width:50px;height:50px;font-size:20px}.p1 .pav{width:62px;height:62px}.pod b{font-size:14px}}
+
+/* لوحة النقاط (توب 10 + الأعلى في كل لجنة) */
+.lb-card{max-width:760px;margin:0 auto}
+.lb-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:12px}.lb-h h2{margin:0;font-size:22px}
+.lbl{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.lb{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--panel)}
+.lb.m1{background:color-mix(in srgb,#B08B44 12%,var(--panel));border-color:color-mix(in srgb,#B08B44 45%,transparent)}
+.lb.m2{background:color-mix(in srgb,#8a9aa5 12%,var(--panel));border-color:color-mix(in srgb,#8a9aa5 40%,transparent)}
+.lb.m3{background:color-mix(in srgb,#c8743a 10%,var(--panel));border-color:color-mix(in srgb,#c8743a 35%,transparent)}
+.lb.me{border:2px solid var(--teal)}
+.lb-r{flex:none;width:30px;text-align:center;font-weight:800;font-size:17px;color:var(--muted)}
+.lb.m1 .lb-r,.lb.m2 .lb-r,.lb.m3 .lb-r{font-size:24px}
+.lb-av{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:var(--teal);background:color-mix(in srgb,#00676E 12%,var(--panel))}
+.lb-n{flex:1;display:grid;line-height:1.35}.lb-n small{color:var(--muted);font-size:12.5px}
+.you{font-style:normal;font-size:12px;background:#B08B44;color:#fff;border-radius:7px;padding:1px 8px;margin-inline-start:6px}
+.lb-p{white-space:nowrap;color:var(--muted);font-size:13.5px}.lb-p b{font-size:20px;color:var(--teal)}
+.lbcs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:14px}
+.lbc{padding:16px}
+.lbc-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:10px}.lbc-h h3{font-size:17px}
+.lbc-h span{white-space:nowrap;color:var(--muted);font-size:13px}.lbc-h b{color:#B08B44;font-size:17px}
+.lbc .lb{padding:9px 12px}.lbc .lb-av{width:34px;height:34px}
+.log-s{cursor:pointer;font-weight:800;font-size:19px;color:var(--teal)}

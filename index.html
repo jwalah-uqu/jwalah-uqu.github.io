@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=24">
+<link rel="stylesheet" href="style.css?v=25">
 </head>
 <body>
 
@@ -263,13 +263,14 @@
 <!-- ============ تسجيل النقاط ============ -->
 <section class="page" data-page="points" hidden>
   <div class="wrap">
-    <div class="head"><h1>لوحة النقاط</h1><p>أبطال نادي الجوالة 🏆</p><p class="mypts" id="ptMine"></p><p class="note" id="ptRole" hidden style="max-width:640px;margin:10px auto 0"></p></div>
-    <div class="card pad board-card"><h2>أفضل 10 في النادي</h2><div id="ptPodium"></div></div>
-    <div class="cols section">
-      <div class="card pad"><h2>أفضل 5 طلاب</h2><div id="ptM"></div></div>
-      <div class="card pad"><h2>أفضل 5 طالبات</h2><div id="ptF"></div></div>
+    <div class="head"><h1>لوحة النقاط</h1><p>الأعلى نقاطًا في النادي كامل، والأعلى في كل لجنة.</p><p class="note" id="ptRole" hidden style="max-width:640px;margin:12px auto 0"></p></div>
+    <div class="card pad lb-card">
+      <div class="lb-h"><h2>🏆 توب 10 في النادي</h2><small class="muted">تتحدث مباشرة</small></div>
+      <ol class="lbl" id="ptTop"></ol>
     </div>
-    <div class="card pad section" id="ptLogCard" hidden><h2>سجل النقاط <small class="muted" style="font-size:14px;font-weight:500">لفريق النقاط</small></h2><ul class="names" id="ptLog"></ul></div>
+    <h2 class="sec-t">الأعلى في كل لجنة</h2>
+    <div class="lbcs" id="ptComs"></div>
+    <details class="card pad section" id="ptLogCard" hidden><summary class="log-s">سجل النقاط <small class="muted">لفريق النقاط</small></summary><ul class="names" id="ptLog" style="margin-top:12px"></ul></details>
   </div>
 </section>
 
@@ -305,7 +306,7 @@
   <symbol id="li" viewBox="0 0 24 24"><path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5ZM3 9.75h4v11H3v-11Zm6.5 0h3.8v1.5h.06c.53-1 1.83-2.05 3.77-2.05 4.03 0 4.77 2.65 4.77 6.1v5.45h-4v-4.83c0-1.15-.02-2.63-1.6-2.63-1.6 0-1.85 1.25-1.85 2.55v4.91h-4v-11Z"/></symbol>
 </svg>
 
-<script src="firebase-config.js?v=24" onerror="window.FIREBASE_CONFIG=null"></script>
-<script src="app.js?v=24"></script>
+<script src="firebase-config.js?v=25" onerror="window.FIREBASE_CONFIG=null"></script>
+<script src="app.js?v=25"></script>
 </body>
 </html>
