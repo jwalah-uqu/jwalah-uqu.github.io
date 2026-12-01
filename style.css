@@ -386,3 +386,16 @@ body.noscroll{overflow:hidden}
 .lbc-h span{white-space:nowrap;color:var(--muted);font-size:13px}.lbc-h b{color:#B08B44;font-size:17px}
 .lbc .lb{padding:9px 12px}.lbc .lb-av{width:34px;height:34px}
 .log-s{cursor:pointer;font-weight:800;font-size:19px;color:var(--teal)}
+
+/* الضغط على اسم العضو لإضافة/حذف النقاط */
+.mrow{display:flex!important;flex-wrap:wrap;align-items:center;gap:8px}
+.mrow .mpts{margin-inline-start:auto}
+.mname{font:inherit;font-weight:700;border:0;background:none;color:var(--teal);cursor:pointer;padding:2px 0;text-decoration:underline dotted;text-underline-offset:4px}
+.mname[aria-expanded=true]{text-decoration:underline solid}
+.mname-s{font-weight:600}
+.give-p{flex-basis:100%;margin-top:6px;padding:10px;border-radius:12px;background:var(--soft);display:grid;gap:8px}
+.give-p[hidden]{display:none}
+.give-p .give-f{margin:0}
+.hist{list-style:none;padding:0;margin:0;display:grid;gap:6px}
+.hist li{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;padding:6px 8px;border-radius:9px;background:var(--panel);border:1px solid var(--line)}
+.hist b{color:#B08B44}.hist b.neg{color:var(--bad)}
