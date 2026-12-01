@@ -592,7 +592,7 @@ function lbRow(x, i, compact) {
     <span class="lb-r">${i < 3 ? MEDALS[i] : i + 1}</span>
     <span class="lb-av">${initial(x.u.name)}</span>
     <span class="lb-n"><b>${esc(x.u.name)}${mine ? ' <i class="you">أنت</i>' : ''}</b>${compact ? '' : `<small>${esc(x.u.committee ? cname(x.u.committee) : roleName(x.u))}</small>`}</span>
-    <span class="lb-p"><b>${x.p}</b> ${pointWord(x.p)}</span></li>`;
+    <span class="lb-p"><b>${x.p}</b> ن</span></li>`;
 }
 async function renderPoints() {
   if (!me?.approved) return;
@@ -604,7 +604,7 @@ async function renderPoints() {
   const comTotal = id => pts.filter(p => p.committee === id).reduce((s, p) => s + (+p.amount || 0), 0);
   $('#ptComs').innerHTML = COMMITTEES.map(c => ({ c, t: comTotal(c.id), top: ranked.filter(x => x.u.committee === c.id).slice(0, 3) }))
     .sort((a, b) => b.t - a.t)
-    .map(({ c, t, top }) => `<div class="card lbc"><div class="lbc-h"><h3>${esc(c.name)}</h3><span><b>${t}</b> ${pointWord(t)}</span></div>
+    .map(({ c, t, top }) => `<div class="card lbc"><div class="lbc-h"><h3>${esc(c.name)}</h3><span><b>${t}</b> ن</span></div>
       <ol class="lbl">${top.map((x, i) => lbRow(x, i, true)).join('') || '<li class="empty">ما فيه نقاط للحين.</li>'}</ol></div>`).join('');
   // لفريق النقاط: توضيح الصلاحية + سجل النقاط
   $('#ptRole').innerHTML = isAdmin(me) ? 'أنت من الرئاسة: تقدر تسجّل نقاط لكل الأعضاء، وتحدد مسجّلي النقاط من لوحة الإدارة.' : isPointsAll(me) ? 'أنت من لجنة التقنية والموارد البشرية: تقدر تسجّل نقاط لكل الأعضاء من نافذة اللجنة بزر ➕ جنب الاسم.' : me.pointsFor ? `أنت ${me.gender === 'f' ? 'مسجّلة' : 'مسجّل'} نقاط <b>${esc(cname(me.pointsFor))}</b> — ${GROUPS[me.gender || 'm']}. سجّل من نافذة اللجنة بزر ➕ جنب الاسم.` : '';
