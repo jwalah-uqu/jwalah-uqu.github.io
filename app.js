@@ -305,6 +305,7 @@ function route() {
   if (p === 'chat' && !me?.approved) p = me ? 'home' : 'join';
   if (p !== 'chat' && chatUnsub) { chatUnsub(); chatUnsub = null; }
   if (p !== 'committees') closeComModal();
+  if (p !== 'events') closeEv();
   const changed = p !== current; current = p;
   document.querySelectorAll('.page').forEach(s => s.hidden = s.dataset.page !== p);
   document.querySelectorAll('#links a').forEach(a => a.classList.toggle('on', a.dataset.p === p));
@@ -357,7 +358,7 @@ async function renderStats() {
     ['أعضاء النادي', st ? st.members : '—'],
     ['المستفيدون', st ? st.beneficiaries : '—'],
     ['اللجان', COMMITTEES.length],
-    ['الفعاليات القادمة', evs.filter(e => e.date >= today).length],
+    ['إجمالي الفعاليات', evs.length],
   ];
   $('#statsRow').innerHTML = items.map(([l, v]) => `<div class="stat"><b>${typeof v === 'number' ? ar(v) : v}</b><span>${l}</span></div>`).join('');
   const total = id => pts.filter(p => p.committee === id).reduce((s, p) => s + (+p.amount || 0), 0);
@@ -568,21 +569,45 @@ async function renderEvents() {
     const r = e.comRoles || {}, ks = COMMITTEES.filter(c => (r[c.id] || '').trim());
     return ks.length ? `<div class="croles"><p class="sub-t">أدوار اللجان</p>${ks.map(c => `<div class="crole"><b>${esc(c.name)}</b><span>${esc(r[c.id])}</span></div>`).join('')}</div>` : '';
   };
-  const card = e => {
-    const d = new Date(e.date + 'T00:00'), going = (e.attendees || []).includes(me?.uid), n = (e.attendees || []).length;
+  const head = e => {
+    const d = new Date(e.date + 'T00:00');
     const aud = e.audience === 'm' ? 'للطلاب' : e.audience === 'f' ? 'للطالبات' : 'للجميع';
+    return { d, date: `<div class="ev-d"><b>${ar(d.getDate())}</b><span>${d.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { month: 'long' })}</span></div>`,
+      meta: `<div class="ev-m">${e.time ? `<span>🕒 ${esc(e.time)}</span>` : ''}${e.place ? `<span>📍 ${esc(e.place)}</span>` : ''}<span class="badge">${aud}</span>${e.committee ? `<span class="badge">${esc(cname(e.committee))}</span>` : ''}</div>` };
+  };
+  // البطاقة في القائمة مختصرة، والضغط عليها يفتح كل التفاصيل
+  const card = e => {
+    const h = head(e), n = (e.attendees || []).length, v = (e.volunteers || []).length;
+    const nr = COMMITTEES.filter(c => ((e.comRoles || {})[c.id] || '').trim()).length;
+    return `<article class="card ev ev-click" data-ev-open="${esc(e.id)}" tabindex="0" role="button" aria-label="تفاصيل ${esc(e.title)}">${h.date}
+      <div class="ev-b"><h3>${esc(e.title)}</h3>${h.meta}
+      ${e.desc ? `<p class="ev-short">${esc(e.desc)}</p>` : ''}
+      <div class="ev-sum"><span>👥 ${ar(n)} مسجّل</span>${e.needVol && e.volNeeded ? `<span>🙋 ${ar(v)} / ${ar(e.volNeeded)} متطوع</span>` : ''}${nr ? `<span>📋 مهام ${ar(nr)} ${nr > 2 ? 'لجان' : nr === 2 ? 'لجنتين' : 'لجنة'}</span>` : ''}<b class="ev-more">التفاصيل ←</b></div></div></article>`;
+  };
+  const full = e => {
+    const h = head(e), going = (e.attendees || []).includes(me?.uid), n = (e.attendees || []).length;
     const canGo = me?.approved && (e.audience === 'all' || e.audience === (me.gender || 'm')) && e.date >= today;
-    return `<article class="card ev"><div class="ev-d"><b>${ar(d.getDate())}</b><span>${d.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { month: 'long' })}</span></div>
-      <div class="ev-b"><h3>${esc(e.title)}</h3><div class="ev-m">${e.time ? `<span>🕒 ${esc(e.time)}</span>` : ''}${e.place ? `<span>📍 ${esc(e.place)}</span>` : ''}<span class="badge">${aud}</span>${e.committee ? `<span class="badge">${esc(cname(e.committee))}</span>` : ''}</div>
-      ${e.desc ? `<p>${esc(e.desc)}</p>` : ''}
+    const goers = isLead(me) && n ? `<details class="vnames"><summary>أسماء المسجّلين</summary><p>${e.attendees.map(id => esc(nameOf(id) || 'عضو')).join('، ')}</p></details>` : '';
+    return `<div class="ev ev-full">${h.date}<div class="ev-b"><h3 id="evModalT">${esc(e.title)}</h3>${h.meta}</div></div>
+      ${e.desc ? `<div class="ev-desc"><p class="sub-t">عن الفعالية</p><p>${esc(e.desc)}</p></div>` : ''}
       ${volHtml(e)}
       ${rolesHtml(e)}
       <div class="ev-a"><span class="muted" style="font-size:14px">${ar(n)} مسجّل</span>
       ${canGo ? `<button class="btn sm ${going ? 'ghost' : 'gold'}" data-go="${esc(e.id)}" data-on="${going ? 0 : 1}">${going ? 'إلغاء التسجيل' : 'سأحضر'}</button>` : ''}
-      ${isLead(me) ? `<button class="btn sm del" data-del-ev="${esc(e.id)}">حذف</button>` : ''}</div></div></article>`;
+      ${isLead(me) ? `<button class="btn sm del" data-del-ev="${esc(e.id)}">حذف</button>` : ''}</div>${goers}`;
   };
+  evView = { list, full };
   box.innerHTML = `<h3 class="group-t">القادمة</h3>${up.map(card).join('') || '<p class="empty">لا توجد فعاليات قادمة.</p>'}${past.length ? `<h3 class="group-t">السابقة</h3>${past.map(card).join('')}` : ''}`;
+  if (openEv) showEv(openEv);
 }
+let evView = null, openEv = null;
+function showEv(id) {
+  const e = evView?.list.find(x => x.id === id), m = $('#evModal');
+  if (!e) { closeEv(); return; }
+  openEv = id; $('#evModalBody').innerHTML = evView.full(e);
+  if (m.hidden) { m.hidden = false; document.body.classList.add('noscroll'); $('#evModalX').focus(); }
+}
+function closeEv() { const m = $('#evModal'); openEv = null; if (m.hidden) return; m.hidden = true; document.body.classList.remove('noscroll'); }
 
 // ===================== الحساب =====================
 function renderProfile() {
@@ -777,7 +802,7 @@ function bind() {
     e.preventDefault(); const f = e.target;
     busy(f.querySelector('.btn'), async () => { try { await api.addAnnouncement({ committee: 'general', text: f.text.value.trim(), authorUid: me.uid, authorName: me.name }); f.reset(); $('#annAdd').open = false; renderHomeAnn(); toast('تم نشر الإعلان'); } catch (e2) { toast(errMsg(e2), true); } });
   };
-  addEventListener('keydown', e => { if (e.key === 'Escape') closeComModal(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape') { closeComModal(); closeEv(); } if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-ev-open]')) { e.preventDefault(); showEv(e.target.dataset.evOpen); } });
   document.addEventListener('submit', e => {
     const gf = e.target.closest('[data-give-form]');
     if (gf) {
@@ -796,7 +821,7 @@ function bind() {
     try {
       if (d.vol) { b.disabled = true; await api.volunteer(d.vol, d.on === '1'); renderEvents(); toast(d.on === '1' ? 'شكرًا لتطوّعك 🙌' : 'تم إلغاء التطوّع'); }
       else if (d.go) { b.disabled = true; await api.attend(d.go, d.on === '1'); renderEvents(); toast(d.on === '1' ? 'تم تسجيل حضورك' : 'تم إلغاء التسجيل'); }
-      else if (d.delEv) { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'متأكد؟'; return; } b.disabled = true; await api.deleteEvent(d.delEv); renderEvents(); toast('تم الحذف'); }
+      else if (d.delEv) { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'متأكد؟'; return; } b.disabled = true; await api.deleteEvent(d.delEv); closeEv(); renderEvents(); toast('تم الحذف'); }
       else if (d.delPt) { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'متأكد؟'; return; } b.disabled = true; await api.deletePoints(d.delPt); openGive = b.closest('[data-give-panel]')?.dataset.givePanel || null; if (current === 'committees') renderCommittees(); else renderPoints(); toast('تم حذف القيد'); }
       else if (d.delChat) { b.disabled = true; await api.deleteChat(d.delChat); }
       else if (d.delTw) { b.disabled = true; await api.deleteTweet(d.delTw); renderTweets(); toast('تم الحذف'); }
@@ -823,6 +848,8 @@ function bind() {
     const o = e.target.closest('[data-open]');
     if (o) { if (!me?.approved) { location.hash = 'join'; return; } openCom = o.dataset.open; comG = me?.gender || 'm'; renderCommittees(); return; }
     if (e.target.closest('#comModalX') || e.target.id === 'comModal') { closeComModal(); return; }
+    if (e.target.closest('#evModalX') || e.target.id === 'evModal') { closeEv(); return; }
+    const eo = e.target.closest('[data-ev-open]'); if (eo && !e.target.closest('button,a')) { showEv(eo.dataset.evOpen); return; }
     const gb = e.target.closest('[data-give]');
     if (gb) { const pn = document.querySelector(`[data-give-panel="${CSS.escape(gb.dataset.give)}"]`); if (pn) { pn.hidden = !pn.hidden; gb.setAttribute('aria-expanded', !pn.hidden); if (!pn.hidden) pn.querySelector('[name=reason]').focus(); } return; }
     const cg = e.target.closest('[data-cg]'); if (cg) { comG = cg.dataset.cg; renderCommittees(); }

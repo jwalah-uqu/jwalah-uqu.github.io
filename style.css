@@ -399,3 +399,15 @@ body.noscroll{overflow:hidden}
 .hist{list-style:none;padding:0;margin:0;display:grid;gap:6px}
 .hist li{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;padding:6px 8px;border-radius:9px;background:var(--panel);border:1px solid var(--line)}
 .hist b{color:#B08B44}.hist b.neg{color:var(--bad)}
+
+/* بطاقة الفعالية المختصرة + نافذة التفاصيل */
+.ev-click{cursor:pointer;transition:transform .15s,box-shadow .15s}
+.ev-click:hover,.ev-click:focus-visible{transform:translateY(-2px);box-shadow:0 8px 24px rgba(3,37,47,.12);outline:none}
+.ev-click:focus-visible{box-shadow:0 0 0 3px var(--gold)}
+.ev-short{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--muted)}
+.ev-sum{display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:14px;color:var(--muted);margin-top:2px}
+.ev-more{margin-inline-start:auto;color:var(--petrol);font-size:14px}
+.ev-modal{width:min(720px,100%);padding:22px;display:grid;gap:14px}
+.ev-modal .ev-full{margin:0;padding:0 0 0 0;padding-inline-end:52px;box-shadow:none;border:0}
+.ev-desc p{margin:0;white-space:pre-line;font-size:16px;line-height:1.8}
+.ev-modal .vol,.ev-modal .croles{margin:0}

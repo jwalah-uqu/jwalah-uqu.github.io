@@ -2,6 +2,11 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache">
+<script>
+/* تحديث تلقائي: لو فيه نسخة أحدث من الموقع، الجهاز يحمّلها بدل النسخة المحفوظة عنده */
+(function(){var V='30';try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){t=(t||'').trim();if(!t||t===V)return;var k='jw-up-'+t;if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1');location.replace(location.pathname+'?v='+t+location.hash);}).catch(function(){})}catch(e){}})();
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>نادي الجوالة | جامعة أم القرى</title>
 <meta name="description" content="منصة أعضاء نادي الجوالة بجامعة أم القرى — #الكشفية_درب_تعلم_لاينتهي">
@@ -14,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=28">
+<link rel="stylesheet" href="style.css?v=30">
 </head>
 <body>
 
@@ -175,6 +180,14 @@
   </div>
 </div>
 
+<!-- نافذة تفاصيل الفعالية -->
+<div class="modal" id="evModal" hidden role="dialog" aria-modal="true" aria-labelledby="evModalT">
+  <div class="modal-in card ev-modal">
+    <button type="button" class="modal-x" id="evModalX" aria-label="إغلاق">×</button>
+    <div id="evModalBody"></div>
+  </div>
+</div>
+
 <!-- ============ الدخول والتسجيل ============ -->
 <section class="page" data-page="join" hidden>
   <div class="narrow" style="max-width:620px">
@@ -306,7 +319,7 @@
   <symbol id="li" viewBox="0 0 24 24"><path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5ZM3 9.75h4v11H3v-11Zm6.5 0h3.8v1.5h.06c.53-1 1.83-2.05 3.77-2.05 4.03 0 4.77 2.65 4.77 6.1v5.45h-4v-4.83c0-1.15-.02-2.63-1.6-2.63-1.6 0-1.85 1.25-1.85 2.55v4.91h-4v-11Z"/></symbol>
 </svg>
 
-<script src="firebase-config.js?v=28" onerror="window.FIREBASE_CONFIG=null"></script>
-<script src="app.js?v=28"></script>
+<script src="firebase-config.js?v=30" onerror="window.FIREBASE_CONFIG=null"></script>
+<script src="app.js?v=30"></script>
 </body>
 </html>
