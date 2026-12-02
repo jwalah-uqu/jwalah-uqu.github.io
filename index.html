@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=27">
+<link rel="stylesheet" href="style.css?v=28">
 </head>
 <body>
 
@@ -180,13 +180,14 @@
   <div class="narrow" style="max-width:620px">
     <div class="head"><h1>انضم لنادي الجوالة</h1><p>سجّل حسابك أو ادخل إذا كان عندك حساب.</p></div>
     <div class="card pad">
-      <div class="tabs" role="tablist">
+      <p class="note" id="completeNote" hidden>حسابك <b id="completeEmail" class="ltr" style="unicode-bidi:isolate"></b> موجود، بس بياناتك ناقصة. كمّلها تحت عشان يكتمل تسجيلك. <button type="button" class="btn sm ghost" id="completeOut">مو حسابي؟ خروج</button></p>
+      <div class="tabs" role="tablist" id="joinTabs">
         <button type="button" role="tab" id="tabUp" aria-selected="true">حساب جديد</button>
         <button type="button" role="tab" id="tabIn" aria-selected="false">تسجيل الدخول</button>
       </div>
       <form id="upForm" autocomplete="on">
         <label>الاسم الكامل<input name="name" required maxlength="60" autocomplete="name"></label>
-        <div class="row2">
+        <div class="row2 cred">
           <label>البريد الإلكتروني<input name="email" type="email" class="ltr" required autocomplete="email"></label>
           <label>كلمة المرور <small>6 أحرف على الأقل</small><input name="password" type="password" class="ltr" required minlength="6" autocomplete="new-password"></label>
         </div>
@@ -210,7 +211,7 @@
         </div>
         <p class="note">العضو والمستفيد يدخلون مباشرة. الأدوار القيادية (نائب رئيس النادي، رئيس لجنة ونائبه، قائد رهط) تحتاج اعتماد رئاسة النادي. والمستفيد يحضر الفعاليات بدون لجنة ولا نقاط.</p>
         <p class="err" id="upErr" role="alert"></p>
-        <button class="btn gold">إنشاء الحساب</button>
+        <button class="btn gold" id="upSubmit">إنشاء الحساب</button>
       </form>
       <form id="inForm" hidden>
         <label>البريد الإلكتروني<input name="email" type="email" class="ltr" required autocomplete="email"></label>
@@ -305,7 +306,7 @@
   <symbol id="li" viewBox="0 0 24 24"><path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5ZM3 9.75h4v11H3v-11Zm6.5 0h3.8v1.5h.06c.53-1 1.83-2.05 3.77-2.05 4.03 0 4.77 2.65 4.77 6.1v5.45h-4v-4.83c0-1.15-.02-2.63-1.6-2.63-1.6 0-1.85 1.25-1.85 2.55v4.91h-4v-11Z"/></symbol>
 </svg>
 
-<script src="firebase-config.js?v=27" onerror="window.FIREBASE_CONFIG=null"></script>
-<script src="app.js?v=27"></script>
+<script src="firebase-config.js?v=28" onerror="window.FIREBASE_CONFIG=null"></script>
+<script src="app.js?v=28"></script>
 </body>
 </html>

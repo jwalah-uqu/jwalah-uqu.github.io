@@ -81,7 +81,8 @@ function errMsg(e) {
     'auth/email-already-in-use': 'البريد مسجّل مسبقًا، جرّب تسجيل الدخول.',
     'auth/invalid-credential': 'البريد أو كلمة المرور غير صحيحة.', 'auth/wrong-password': 'البريد أو كلمة المرور غير صحيحة.', 'auth/user-not-found': 'البريد أو كلمة المرور غير صحيحة.',
     'auth/weak-password': 'كلمة المرور ضعيفة، استخدم 6 أحرف على الأقل.', 'auth/invalid-email': 'صيغة البريد غير صحيحة.',
-    'auth/too-many-requests': 'محاولات كثيرة، انتظر قليلًا ثم حاول.', 'permission-denied': 'ما عندك صلاحية لهذا الإجراء.',
+    'auth/too-many-requests': 'محاولات كثيرة، انتظر قليلًا ثم حاول.',
+    'profile-save': 'تم إنشاء حسابك بس ما انحفظت بياناتك. حاول مرة ثانية، وإذا تكرر تواصل مع إدارة النادي.', 'permission-denied': 'ما عندك صلاحية لهذا الإجراء.',
   };
   return map[c] || (typeof e === 'string' ? e : 'صار خطأ، حاول مرة ثانية.');
 }
@@ -153,6 +154,7 @@ function DemoBackend() {
       setSess(u.uid); emit();
     },
     async signOut() { setSess(null); emit(); },
+    async completeProfile() {},
     async resetPassword() { throw 'استعادة كلمة المرور تعمل في الوضع المباشر فقط.'; },
     async publicLeaders() { return mem.users.filter(u => u.public && u.approved).map(strip); },
     async users(committee, gender) {
@@ -199,24 +201,40 @@ async function FirebaseBackend(cfg) {
   const users = fs.collection('users'), annC = fs.collection('announcements'), twC = fs.collection('tweets');
   const docs = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
   let cb = () => {};
+  async function saveProfile(uid, profile) {
+    try { await users.doc(uid).set(profile); }
+    catch (e) { console.error('[jwalah] حفظ البيانات', e); throw { code: 'profile-save' }; }
+    // العضو والمستفيد يُحسبون فورًا في الأعداد
+    if (profile.approved) {
+      const inc = firebase.firestore.FieldValue.increment(1), up = { updatedAt: Date.now() };
+      if (profile.role === 'beneficiary') up.beneficiaries = inc; else { up.members = inc; if (profile.committee) up['c_' + profile.committee] = inc; }
+      try { await fs.collection('stats').doc('club').set(up, { merge: true }); } catch (e) { console.warn('[jwalah] stats', e); }
+    }
+  }
   async function emit() {
     const u = auth.currentUser; if (!u) return cb(null);
     const s = await users.doc(u.uid).get();
-    cb(s.exists ? { uid: u.uid, email: u.email, ...s.data() } : null);
+    // حساب موجود في Authentication بدون بيانات في Firestore: نطلب منه يكمّل بياناته
+    cb(s.exists ? { uid: u.uid, email: u.email, ...s.data() } : { uid: u.uid, email: u.email, incomplete: true });
   }
   return {
     mode: 'live',
     onAuth(f) { cb = f; auth.onAuthStateChanged(() => emit().catch(() => cb(null))); },
     async signUp(d) {
-      const c = await auth.createUserWithEmailAndPassword(d.email, d.password);
-      await users.doc(c.user.uid).set(d.profile);
-      // العضو والمستفيد يُحسبون فورًا في الأعداد
-      if (d.profile.approved) {
-        const inc = firebase.firestore.FieldValue.increment(1), up = { updatedAt: Date.now() };
-        if (d.profile.role === 'beneficiary') up.beneficiaries = inc; else { up.members = inc; if (d.profile.committee) up['c_' + d.profile.committee] = inc; }
-        try { await fs.collection('stats').doc('club').set(up, { merge: true }); } catch (e) { console.warn('[jwalah] stats', e); }
+      let c;
+      try { c = await auth.createUserWithEmailAndPassword(d.email, d.password); }
+      catch (e) {
+        // البريد مسجّل: لو كلمة المرور صحيحة وبياناته ناقصة نكمّلها بدل ما يعلق
+        if (e.code !== 'auth/email-already-in-use') throw e;
+        try { c = await auth.signInWithEmailAndPassword(d.email, d.password); } catch { throw e; }
+        if ((await users.doc(c.user.uid).get()).exists) { await emit(); return { existing: true }; }
       }
+      await saveProfile(c.user.uid, d.profile);
       await emit();
+    },
+    async completeProfile(profile) {
+      const u = auth.currentUser; if (!u) throw { code: 'auth/invalid-credential' };
+      await saveProfile(u.uid, profile); await emit();
     },
     async signIn(e, p) { await auth.signInWithEmailAndPassword(e, p); },
     async signOut() { await auth.signOut(); },
@@ -279,7 +297,8 @@ function route() {
   if (!api) return;
   let p = location.hash.slice(1) || 'home';
   if (!PAGES.includes(p)) p = 'home';
-  if (p === 'join' && me) p = 'profile';
+  if (me?.incomplete) p = 'join';
+  else if (p === 'join' && me) p = 'profile';
   if (p === 'profile' && !me) p = 'join';
   if (p === 'admin' && !isAdmin(me)) p = me ? 'home' : 'join';
   if (p === 'points' && !me?.approved) p = me ? 'home' : 'join';
@@ -293,8 +312,19 @@ function route() {
   (RENDER[p] || (() => {}))();
 }
 
+// وضع «أكمل بياناتك»: نخفي البريد وكلمة المرور ونحفظ البيانات للحساب الحالي
+function setCompleteMode(on) {
+  const f = $('#upForm'); if (!f) return;
+  f.dataset.complete = on ? '1' : '';
+  f.querySelector('.cred').hidden = on;
+  f.email.required = !on; f.password.required = !on;
+  $('#joinTabs').hidden = on; $('#completeNote').hidden = !on;
+  if (on) { f.hidden = false; $('#inForm').hidden = true; $('#completeEmail').textContent = me.email || ''; }
+  $('#upSubmit').textContent = on ? 'حفظ بياناتي وإكمال التسجيل' : 'إنشاء الحساب';
+}
 function paintNav() {
-  $('#navJoin').hidden = !!me; $('#navMe').hidden = !me; $('#navAdmin').hidden = !isAdmin(me);
+  setCompleteMode(!!me?.incomplete);
+  $('#navJoin').hidden = !!me && !me.incomplete; $('#navMe').hidden = !me || !!me.incomplete; $('#navAdmin').hidden = !isAdmin(me);
   $('#navPoints').hidden = !me?.approved; $('#navChat').hidden = !me?.approved;
   if (me) $('#navName').textContent = (me.name || 'حسابي').split(' ')[0];
   $('#heroCta').hidden = !!me;
@@ -711,7 +741,7 @@ function bind() {
     if (role === 'patrol_leader' && !f.patrol.value) return err.textContent = 'اختر الرهط.';
     const profile = { name: f.name.value.trim(), gender: f.gender.value, college, role, committee: NO_COMMITTEE.includes(role) ? '' : f.committee.value, patrol: (role === 'member' || role === 'patrol_leader') ? f.patrol.value : '', x, linkedin: li, major: f.major.value.trim(), approved: AUTO_APPROVED.includes(role), public: false, createdAt: Date.now() };
     busy(f.querySelector('.btn'), async () => {
-      try { await api.signUp({ email: f.email.value.trim(), password: f.password.value, profile }); f.reset(); syncCom(); toast(AUTO_APPROVED.includes(role) ? 'أهلًا بك في نادي الجوالة!' : 'تم التسجيل، وطلبك بانتظار اعتماد رئيس النادي.'); location.hash = 'profile'; }
+      try { if (f.dataset.complete) await api.completeProfile(profile); else { const r = await api.signUp({ email: f.email.value.trim(), password: f.password.value, profile }); if (r?.existing) { f.reset(); toast('أهلًا بعودتك'); location.hash = 'home'; return; } } f.reset(); syncCom(); toast(AUTO_APPROVED.includes(role) ? 'أهلًا بك في نادي الجوالة!' : 'تم التسجيل، وطلبك بانتظار اعتماد رئيس النادي.'); location.hash = 'profile'; }
       catch (e2) { err.textContent = errMsg(e2); }
     });
   };
@@ -734,6 +764,7 @@ function bind() {
     const data = { name: f.name.value.trim(), x, linkedin: li, college: getCollege(f), major: f.major.value.trim() };
     busy(f.querySelector('.btn'), async () => { try { await api.updateUser(me.uid, data); toast('تم حفظ بياناتك'); } catch (e2) { err.textContent = errMsg(e2); } });
   };
+  $('#completeOut').onclick = async () => { await api.signOut(); location.hash = 'join'; };
   $('#outBtn').onclick = async () => { await api.signOut(); location.hash = 'home'; toast('تم تسجيل الخروج'); };
 
   // التغريدات والإعلانات
