@@ -172,6 +172,7 @@ function DemoBackend() {
     async deleteAnnouncement(id) { need(isLead(me())); mem.ann = mem.ann.filter(a => a.id !== id); save(); },
     async points() { return mem.points || []; },
     async addPoints(p) { const m = me(), t = mem.users.find(x => x.uid === p.uid); need(p.kind === 'member' ? canGive(m, t) : isPointsAll(m)); (mem.points ||= []).push({ id: 'p' + Date.now(), createdAt: Date.now(), ...p }); save(); },
+    async resetPoints() { need(isAdmin(me())); const n = (mem.points || []).length; mem.points = []; save(); return n; },
     async deletePoints(id) { need(canDelPt(me(), (mem.points || []).find(p => p.id === id) || {})); mem.points = (mem.points || []).filter(p => p.id !== id); save(); },
     async stats() { return calcStats(mem.users); },
     async saveStats() {},
@@ -211,11 +212,23 @@ async function FirebaseBackend(cfg) {
       try { await fs.collection('stats').doc('club').set(up, { merge: true }); } catch (e) { console.warn('[jwalah] stats', e); }
     }
   }
+  // نتابع بيانات العضو مباشرة: لو الإدارة غيّرت دوره أو أعطته تسجيل النقاط، تتفعّل عنده فورًا بدون ما يطلع ويدخل
+  let meUnsub = null, meUid = null;
   async function emit() {
-    const u = auth.currentUser; if (!u) return cb(null);
-    const s = await users.doc(u.uid).get();
+    const u = auth.currentUser;
+    if (!u) { if (meUnsub) { meUnsub(); meUnsub = null; meUid = null; } return cb(null); }
+    const s = await users.doc(u.uid).get({ source: 'server' }).catch(() => users.doc(u.uid).get());
     // حساب موجود في Authentication بدون بيانات في Firestore: نطلب منه يكمّل بياناته
     cb(s.exists ? { uid: u.uid, email: u.email, ...s.data() } : { uid: u.uid, email: u.email, incomplete: true });
+    if (meUid !== u.uid) {
+      if (meUnsub) meUnsub();
+      meUid = u.uid; let first = true;
+      meUnsub = users.doc(u.uid).onSnapshot(d => {
+        if (first) { first = false; return; }
+        if (auth.currentUser?.uid !== u.uid || !d.exists) return;
+        cb({ uid: u.uid, email: u.email, ...d.data() });
+      }, () => {});
+    }
   }
   return {
     mode: 'live',
@@ -254,6 +267,12 @@ async function FirebaseBackend(cfg) {
     async deleteChat(id) { await fs.collection('chat').doc(id).delete(); },
     async addPoints(p) { await fs.collection('points').add({ ...p, createdAt: Date.now() }); },
     async deletePoints(id) { await fs.collection('points').doc(id).delete(); },
+    // تصفير كل النقاط (للرئاسة): نحذف القيود على دفعات
+    async resetPoints() {
+      const snap = await fs.collection('points').get(); let n = 0;
+      for (let i = 0; i < snap.docs.length; i += 400) { const b = fs.batch(); snap.docs.slice(i, i + 400).forEach(d => b.delete(d.ref)); await b.commit(); n += Math.min(400, snap.docs.length - i); }
+      return n;
+    },
     async events() { return docs(await fs.collection('events').get()); },
     async addEvent(e) { await fs.collection('events').add({ ...e, attendees: [], volunteers: [], createdAt: Date.now() }); },
     async volunteer(id, on) { const F = firebase.firestore.FieldValue; await fs.collection('events').doc(id).update({ volunteers: on ? F.arrayUnion(auth.currentUser.uid) : F.arrayRemove(auth.currentUser.uid) }); },
@@ -331,6 +350,11 @@ function paintNav() {
   $('#heroCta').hidden = !!me;
   $('#welcome').textContent = me ? `أهلًا وسهلًا ${(me.name || '').split(' ')[0]} 👋` : 'أهلًا وسهلًا بكم في منصة نادي الجوالة';
   $('#twAdd').hidden = !isLead(me); $('#annAdd').hidden = !isLead(me);
+  // تنبيه لصاحب الطلب المعلّق
+  const pb = $('#pendBar'); pb.hidden = !(me && !me.incomplete && !me.approved);
+  if (!pb.hidden) pb.innerHTML = `⏳ طلبك لمنصب <b>${esc(roleName(me))}</b>${me.committee ? ' في ' + esc(cname(me.committee)) : ''} بانتظار اعتماد الإدارة. أول ما يُعتمد تتفعّل لك كل صفحات المنصة.`;
+  // عدد الطلبات على زر الإدارة
+  if (isAdmin(me)) api.users().then(us => paintPendBadge(us.filter(u => !u.approved).length)).catch(() => {}); else paintPendBadge(0);
 }
 
 // ===================== الإحصائيات =====================
@@ -510,7 +534,6 @@ async function renderCommittees() {
   const byG = g => all.filter(u => (u.gender || 'm') === g);
   const list = byG(comG); comMembers = all;
   const canPost = isAdmin(me) || (isLead(me) && me.committee === c.id);
-  const log = pts.filter(p => p.committee === c.id).sort((a, b) => b.createdAt - a.createdAt).slice(0, 5);
   const anns = await api.announcements(c.id).catch(() => []);
   const modal = $('#comModal');
   $('#comModalBody').innerHTML = `
@@ -530,7 +553,6 @@ async function renderCommittees() {
             <form class="give-f" data-give-form="${esc(u.uid)}"><input name="amount" type="number" min="-100" max="100" step="1" value="1" class="ltr" aria-label="عدد النقاط" required><input name="reason" maxlength="80" placeholder="السبب، مثال: تنظيم فعالية" aria-label="السبب" required><button class="btn sm gold">إضافة</button></form>
             <ul class="hist">${hist.map(p => `<li><span><b class="${p.amount < 0 ? 'neg' : ''}">${p.amount > 0 ? '+' : ''}${p.amount}</b> ${esc(p.reason)} <small class="muted">· ${esc(p.by || '')} · ${fmtDate(p.createdAt)}</small></span>${canDelPt(me, p) ? `<button type="button" class="btn sm del" data-del-pt="${esc(p.id)}">حذف</button>` : ''}</li>`).join('') || '<li class="muted">ما له نقاط مسجّلة.</li>'}</ul>
           </div>` : ''}</li>`; }).join('') || `<li class="muted">لا يوجد ${GROUPS[comG]} في هذه اللجنة بعد</li>`}</ul>
-        ${log.length ? `<p class="sub-t" style="margin-top:16px">آخر النقاط</p><ul class="names">${log.map(p => `<li><span>${esc(p.reason)}</span><span class="badge ${p.amount < 0 ? 'wait' : 'lead'}">${p.amount > 0 ? '+' : ''}${ar(p.amount)}</span></li>`).join('')}</ul>` : ''}
       </div>
       <div><p class="sub-t">إعلانات اللجنة</p><ul class="ann">${anns.map(a => annItem(a, canDelAnn(a))).join('') || '<li class="empty">لا توجد إعلانات.</li>'}</ul>
       ${canPost ? `<details class="add"><summary>إعلان جديد للجنة</summary><form data-com="${esc(c.id)}"><textarea name="text" required maxlength="600" aria-label="نص الإعلان"></textarea><button class="btn">نشر</button></form></details>` : ''}</div>
@@ -636,14 +658,56 @@ function seatsFull(u, role, committee) {
   const taken = allCache.filter(x => x.uid !== u.uid && x.approved && x.role === role && (ADMIN.includes(role) || (role === 'patrol_leader' ? x.patrol === u.patrol : x.committee === committee))).length;
   return taken >= LIMITS[role] ? `اكتمل العدد: ${ROLES[role]} ${ADMIN.includes(role) ? '' : 'في ' + (role === 'patrol_leader' ? pname(u.patrol) : cname(committee))} — الحد ${ar(LIMITS[role])}` : '';
 }
+let adTab = 'req', openMem = null;
 async function renderAdmin() {
   if (!isAdmin(me)) return;
   try { allCache = await api.users(); } catch (e) { toast(errMsg(e), true); return; }
   const pend = allCache.filter(u => !u.approved);
-  $('#pendN').textContent = ar(pend.length);
-  $('#pendBox').innerHTML = pend.length ? pend.map(u => `<div class="req"><div><strong>${esc(u.name)}</strong> <span class="badge">${GENDERS[u.gender || 'm']}</span><br><span class="muted" style="font-size:14px">${esc(ROLES[u.role])}${u.committee ? ' — ' + esc(cname(u.committee)) : ''}${u.patrol ? ' — ' + esc(pname(u.patrol)) : ''}</span></div>
-    <div class="acts"><button class="btn sm" data-approve="${esc(u.uid)}">اعتماد</button><button class="btn sm ghost" data-demote="${esc(u.uid)}">اعتماد كعضو</button><button class="btn sm del" data-reject="${esc(u.uid)}">رفض</button></div></div>`).join('') : '<p class="empty">لا توجد طلبات.</p>';
-  paintAll(); syncStats(allCache);
+  $('#pendN').textContent = ar(pend.length); paintPendBadge(pend.length);
+  const seat = u => {
+    if (!LIMITS[u.role]) return '';
+    const taken = allCache.filter(x => x.uid !== u.uid && x.approved && x.role === u.role && (ADMIN.includes(u.role) || (u.role === 'patrol_leader' ? x.patrol === u.patrol : x.committee === u.committee))).length;
+    const full = taken >= LIMITS[u.role];
+    return `<span class="seatx ${full ? 'full' : ''}">${full ? '⚠️ المقاعد مكتملة' : '✔️ فيه مقعد فاضي'}: ${ar(taken)} من ${ar(LIMITS[u.role])} ${ADMIN.includes(u.role) ? '' : 'في ' + esc(u.role === 'patrol_leader' ? pname(u.patrol) : cname(u.committee))}</span>`;
+  };
+  $('#pendBox').innerHTML = pend.length ? pend.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).map(u => `<div class="preq">
+      <div class="preq-h"><strong>${esc(u.name)}</strong><span class="badge">${GENDERS[u.gender || 'm']}</span></div>
+      <div class="want">يطلب منصب: <b>${esc(roleName(u))}</b>${u.committee ? ' — ' + esc(cname(u.committee)) : ''}${u.patrol ? ' — ' + esc(pname(u.patrol)) : ''}</div>
+      ${seat(u)}
+      <div class="meta">${[u.college, u.major, u.email].filter(Boolean).map(esc).join(' · ')}${u.createdAt ? ' · ' + fmtDate(u.createdAt) : ''}</div>
+      <div class="acts"><button class="btn sm gold" data-approve="${esc(u.uid)}">✔ اعتماد المنصب</button><button class="btn sm ghost" data-demote="${esc(u.uid)}">اعتماده كعضو فقط</button><button class="btn sm del" data-reject="${esc(u.uid)}">رفض وحذف</button></div></div>`).join('')
+    : '<p class="empty">ما فيه طلبات جديدة 👌</p>';
+  paintAll(); paintRecs(); syncStats(allCache); adShow(adTab);
+}
+function adShow(t) {
+  adTab = t;
+  document.querySelectorAll('#adTabs [data-at]').forEach(b => b.setAttribute('aria-selected', b.dataset.at === t));
+  document.querySelectorAll('[data-ap]').forEach(p => p.hidden = p.dataset.ap !== t);
+}
+function paintPendBadge(n) { const b = $('#navPend'); if (!b) return; b.hidden = !n; b.textContent = n; }
+// فريق تسجيل النقاط: خانة لكل لجنة × طلاب/طالبات
+function paintRecs() {
+  const eligible = g => allCache.filter(u => u.approved && u.role !== 'beneficiary' && (u.gender || 'm') === g && !isPointsAll(u) && u.uid !== me.uid)
+    .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
+  let filled = 0;
+  $('#recBox').innerHTML = COMMITTEES.map(c => `<div class="rec"><h3>${esc(c.name)}</h3><div class="rec-g">${['m', 'f'].map(g => {
+    const cur = allCache.find(u => u.approved && u.pointsFor === c.id && (u.gender || 'm') === g); if (cur) filled++;
+    const opts = eligible(g).map(u => `<option value="${esc(u.uid)}" ${cur?.uid === u.uid ? 'selected' : ''}>${esc(u.name)}${u.committee ? ' — ' + esc(cname(u.committee)) : ''}${u.pointsFor && u.pointsFor !== c.id ? ' (يسجّل ' + esc(cname(u.pointsFor)) + ')' : ''}</option>`).join('');
+    return `<label>${g === 'm' ? 'مسجّل الطلاب' : 'مسجّلة الطالبات'}<select data-rec="${c.id}" data-g="${g}" data-cur="${esc(cur?.uid || '')}"><option value="">— ما فيه —</option>${opts}</select></label>`;
+  }).join('')}</div></div>`).join('');
+  $('#recN').textContent = `${ar(filled)}/${ar(COMMITTEES.length * 2)}`;
+}
+async function setRecorder(sel) {
+  const com = sel.dataset.rec, old = sel.dataset.cur, nu = sel.value;
+  if (old === nu) return;
+  const nuU = allCache.find(u => u.uid === nu);
+  sel.disabled = true;
+  try {
+    if (old) await api.updateUser(old, { pointsFor: '' });
+    if (nu) await api.updateUser(nu, { pointsFor: com });
+    toast(nu ? `تم: ${nuU.name} ${nuU.gender === 'f' ? 'مسجّلة' : 'مسجّل'} نقاط ${cname(com)}${nuU.pointsFor && nuU.pointsFor !== com ? ' (وانشال من ' + cname(nuU.pointsFor) + ')' : ''}` : 'تم إلغاء المسجّل');
+  } catch (e) { toast(errMsg(e), true); }
+  api.clearCache?.(); renderAdmin();
 }
 
 // ===================== لوحة النقاط =====================
@@ -694,20 +758,22 @@ function renderChat() {
   chatUnsub = api.watchChat(list => { if (list === null) { $('#chatBox').innerHTML = '<p class="empty">تعذّر تحميل الشات.</p>'; return; } chatList = list; paintChat(); });
 }
 function paintAll() {
-  const q = ($('#search').value || '').trim();
-  const list = allCache.filter(u => !q || (u.name || '').includes(q)).sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || (a.name || '').localeCompare(b.name || '', 'ar'));
-  $('#allN').textContent = ar(allCache.length);
+  const q = ($('#search').value || '').trim(), fc = $('#fCom').value, fg = $('#fG').value;
+  const list = allCache.filter(u => u.approved && (!q || (u.name || '').includes(q)) && (!fg || (u.gender || 'm') === fg)
+      && (!fc || (fc === '_none' ? !u.committee : fc === '_ben' ? u.role === 'beneficiary' : u.committee === fc)))
+    .sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || (a.name || '').localeCompare(b.name || '', 'ar'));
+  $('#allN').textContent = ar(allCache.filter(u => u.approved).length);
   const roleOpts = r => Object.entries(ROLES).filter(([k]) => k !== 'president' || me.role === 'president' || r === 'president').map(([k, v]) => `<option value="${k}" ${k === r ? 'selected' : ''}>${v}</option>`).join('');
-  const comOpts = c => `<option value="">—</option>` + COMMITTEES.map(x => `<option value="${x.id}" ${x.id === c ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
+  const comOpts = c => `<option value="">بدون لجنة</option>` + COMMITTEES.map(x => `<option value="${x.id}" ${x.id === c ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
   $('#allBox').innerHTML = list.map(u => {
-    const self = u.uid === me.uid, locked = self || (u.role === 'president' && me.role !== 'president');
-    return `<tr data-uid="${esc(u.uid)}"><td><strong>${esc(u.name)}</strong> <span class="badge">${GENDERS[u.gender || 'm']}</span>${u.patrol ? ` <span class="badge">${esc(pname(u.patrol))}</span>` : ''}</td>
-      <td><select data-f="role" ${locked ? 'disabled' : ''} aria-label="الدور">${roleOpts(u.role)}</select></td>
-      <td><select data-f="committee" ${locked ? 'disabled' : ''} aria-label="اللجنة">${comOpts(u.committee)}</select></td>
-      <td><select data-f="pointsFor" ${!u.approved || u.role === 'beneficiary' ? 'disabled' : ''} aria-label="تسجيل النقاط">${'<option value="">—</option>' + COMMITTEES.map(x => `<option value="${x.id}" ${x.id === (u.pointsFor || '') ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></td>
-      <td>${u.approved ? '<span class="badge lead">معتمد</span>' : '<span class="badge wait">معلّق</span>'}</td>
-      <td>${locked ? '' : `<button class="btn sm" data-save="${esc(u.uid)}">حفظ</button> <button class="btn sm del" data-reject="${esc(u.uid)}">حذف</button>`}</td></tr>`;
-  }).join('');
+    const self = u.uid === me.uid, locked = self || (u.role === 'president' && me.role !== 'president'), open = openMem === u.uid;
+    return `<li class="mitem ${open ? 'open' : ''}" data-uid="${esc(u.uid)}"><button type="button" class="mh2" data-mem="${esc(u.uid)}" aria-expanded="${open}">
+        <span class="nm">${esc(u.name)}</span><span class="badge ${LEAD.includes(u.role) ? 'lead' : ''}">${esc(roleName(u))}</span>${u.committee ? `<span class="badge">${esc(cname(u.committee))}</span>` : ''}${u.patrol ? `<span class="badge">${esc(pname(u.patrol))}</span>` : ''}${u.pointsFor ? `<span class="badge wait">🏆 يسجّل ${esc(cname(u.pointsFor))}</span>` : ''}<span class="chev">⌄</span></button>
+      ${open ? `<div class="medit">${locked ? `<p class="muted">${self ? 'هذا حسابك، تعدّل بياناتك من «حسابي».' : 'ما تقدر تعدّل حساب رئيس النادي.'}</p>` : `
+        <p class="muted" style="margin:0;font-size:14px">${GENDERS[u.gender || 'm']} · ${[u.college, u.major, u.email].filter(Boolean).map(esc).join(' · ')}</p>
+        <div class="row2"><label>الدور<select data-f="role">${roleOpts(u.role)}</select></label><label>اللجنة<select data-f="committee">${comOpts(u.committee)}</select></label></div>
+        <div class="acts"><button class="btn sm" data-save="${esc(u.uid)}">حفظ التعديل</button><button class="btn sm del" data-reject="${esc(u.uid)}">حذف الحساب</button></div>`}</div>` : ''}</li>`;
+  }).join('') || '<li class="empty">ما فيه نتائج.</li>';
 }
 
 // ===================== من نحن =====================
@@ -740,34 +806,62 @@ function bind() {
   const tab = up => { $('#tabUp').setAttribute('aria-selected', up); $('#tabIn').setAttribute('aria-selected', !up); $('#upForm').hidden = !up; $('#inForm').hidden = up; };
   $('#tabUp').onclick = () => tab(true); $('#tabIn').onclick = () => tab(false);
 
-  // خيارات التسجيل
-  $('#upRole').innerHTML = SIGNUP_ROLES.map(r => `<option value="${r}">${r === 'beneficiary' ? 'مستفيد من النادي (بدون لجنة)' : ROLES[r]}</option>`).join('');
-  $('#upCom').innerHTML = '<option value="">اختر اللجنة</option>' + COMMITTEES.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  // ===== التسجيل على خطوتين: نوع الانضمام ← البيانات =====
+  const LEAD_SIGNUP = ['vp', 'leader', 'deputy', 'patrol_leader'];
+  const KIND_TXT = { member: '🏕️ عضو', beneficiary: '🤝 مستفيد', lead: '⭐ منصب إداري' };
+  const upF = $('#upForm');
+  $('#upRole').innerHTML = LEAD_SIGNUP.map(r => `<option value="${r}">${ROLES[r]}</option>`).join('');
+  $('#upCom').innerHTML = '<option value="">اختر لجنتك</option>' + COMMITTEES.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  const upRole = () => { const k = $('#upKind').value; return k === 'lead' ? $('#upRole').value : k; };
   const syncCom = () => {
-    const r = $('#upRole').value, no = NO_COMMITTEE.includes(r), g = $('#upForm').gender.value || 'm';
+    const r = upRole(), no = NO_COMMITTEE.includes(r), g = upF.gender.value || 'm', k = $('#upKind').value;
+    $('#upRoleWrap').hidden = k !== 'lead';
     $('#upComWrap').hidden = no; $('#upCom').required = !no;
     const showP = r === 'member' || r === 'patrol_leader', keep = $('#upPatrol').value;
     $('#upPatrolWrap').hidden = !showP; $('#upPatrol').required = r === 'patrol_leader';
     $('#upPatrolLbl').textContent = r === 'patrol_leader' ? 'الرهط' : 'الرهط (اختياري)';
     $('#upPatrol').innerHTML = '<option value="">' + (r === 'patrol_leader' ? 'اختر الرهط' : 'بدون رهط') + '</option>' + PATROLS.filter(p => p.g === g).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
     if (PATROLS.some(p => p.id === keep && p.g === g)) $('#upPatrol').value = keep;
+    $('#upHint').textContent = k === 'lead' ? `طلبك لمنصب «${ROLES[r]}» يروح للإدارة للاعتماد، وبيوصلك إشعار في الصفحة الرئيسية لما يُعتمد.`
+      : k === 'beneficiary' ? 'بتدخل المنصة على طول، وتقدر تسجّل في الفعاليات.' : 'بتدخل المنصة على طول وتظهر في لجنتك، وتبدأ تجمع نقاط.';
+    $('#upHint').hidden = false;
   };
-  $('#upForm').addEventListener('change', e => { if (e.target.name === 'gender') syncCom(); });
-  $('#upRole').onchange = syncCom; syncCom();
+  const upStep = (n, kind) => {
+    if (kind) { $('#upKind').value = kind; $('#upKindChip').textContent = KIND_TXT[kind]; syncCom(); }
+    $('#upStep1').hidden = n !== 1; $('#upStep2').hidden = n !== 2; $('#upErr').textContent = '';
+    if (n === 2) setTimeout(() => upF.name.focus(), 30);
+  };
+  upF.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => upStep(2, b.dataset.kind));
+  $('#upBack').onclick = () => upStep(1);
+  upF.addEventListener('change', e => { if (e.target.name === 'gender') syncCom(); });
+  $('#upRole').onchange = syncCom;
 
-  $('#upForm').onsubmit = e => {
+  const showDone = (role, approved) => {
+    const f = (upF.gender?.value || me?.gender) === 'f';
+    $('#doneI').textContent = approved ? '🎉' : '⏳';
+    $('#doneT').textContent = approved ? (f ? 'أهلًا فيكِ في نادي الجوالة!' : 'أهلًا فيك في نادي الجوالة!') : 'وصل طلبك للإدارة';
+    $('#doneP').innerHTML = approved
+      ? (role === 'beneficiary' ? 'حسابك جاهز. تقدر تتصفح الفعاليات وتسجّل حضورك فيها.' : 'حسابك جاهز وصرت ضمن لجنتك. تابع الفعاليات، واجمع نقاطك 💪')
+      : `طلبك لمنصب <b>${esc(ROLES[role])}</b> بانتظار اعتماد رئيس النادي أو نوابه. بيطلع لك تنبيه في الصفحة الرئيسية لين يُعتمد.`;
+    $('#doneModal').hidden = false; document.body.classList.add('noscroll'); $('#doneGo').focus();
+  };
+  $('#doneGo').onclick = () => { $('#doneModal').hidden = true; document.body.classList.remove('noscroll'); location.hash = 'home'; route(); };
+
+  upF.onsubmit = e => {
     e.preventDefault(); const f = e.target, err = $('#upErr'); err.textContent = '';
-    const x = xUrl(f.x.value), li = liUrl(f.linkedin.value), role = f.role.value;
-    if (x === null) return err.textContent = 'اكتب معرّف X بشكل صحيح، مثل ‎@username';
-    if (li === null) return err.textContent = 'رابط LinkedIn غير صحيح.';
-    if (!SIGNUP_ROLES.includes(role)) return;
+    const kind = $('#upKind').value, role = upRole();
+    if (!kind || !SIGNUP_ROLES.includes(role)) return upStep(1);
     if (!GENDERS[f.gender.value]) return err.textContent = 'اختر: طالب أو طالبة';
     const college = getCollege(f); if (!college) return err.textContent = 'اختر كليتك أو اكتب اسمها.';
+    if (!NO_COMMITTEE.includes(role) && !f.committee.value) return err.textContent = 'اختر لجنتك.';
     if (role === 'patrol_leader' && !f.patrol.value) return err.textContent = 'اختر الرهط.';
-    const profile = { name: f.name.value.trim(), gender: f.gender.value, college, role, committee: NO_COMMITTEE.includes(role) ? '' : f.committee.value, patrol: (role === 'member' || role === 'patrol_leader') ? f.patrol.value : '', x, linkedin: li, major: f.major.value.trim(), approved: AUTO_APPROVED.includes(role), public: false, createdAt: Date.now() };
-    busy(f.querySelector('.btn'), async () => {
-      try { if (f.dataset.complete) await api.completeProfile(profile); else { const r = await api.signUp({ email: f.email.value.trim(), password: f.password.value, profile }); if (r?.existing) { f.reset(); toast('أهلًا بعودتك'); location.hash = 'home'; return; } } f.reset(); syncCom(); toast(AUTO_APPROVED.includes(role) ? 'أهلًا بك في نادي الجوالة!' : 'تم التسجيل، وطلبك بانتظار اعتماد رئيس النادي.'); location.hash = 'profile'; }
-      catch (e2) { err.textContent = errMsg(e2); }
+    const profile = { name: f.name.value.trim(), gender: f.gender.value, college, role, committee: NO_COMMITTEE.includes(role) ? '' : f.committee.value, patrol: (role === 'member' || role === 'patrol_leader') ? f.patrol.value : '', x: '', linkedin: '', major: f.major.value.trim(), approved: AUTO_APPROVED.includes(role), public: false, createdAt: Date.now() };
+    busy($('#upSubmit'), async () => {
+      try {
+        if (f.dataset.complete) await api.completeProfile(profile);
+        else { const r = await api.signUp({ email: f.email.value.trim(), password: f.password.value, profile }); if (r?.existing) { f.reset(); upStep(1); toast('أهلًا بعودتك'); location.hash = 'home'; return; } }
+        showDone(role, profile.approved); f.reset(); upStep(1);
+      } catch (e2) { err.textContent = errMsg(e2); }
     });
   };
   $('#inForm').onsubmit = e => {
@@ -822,6 +916,10 @@ function bind() {
       if (d.vol) { b.disabled = true; await api.volunteer(d.vol, d.on === '1'); renderEvents(); toast(d.on === '1' ? 'شكرًا لتطوّعك 🙌' : 'تم إلغاء التطوّع'); }
       else if (d.go) { b.disabled = true; await api.attend(d.go, d.on === '1'); renderEvents(); toast(d.on === '1' ? 'تم تسجيل حضورك' : 'تم إلغاء التسجيل'); }
       else if (d.delEv) { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'متأكد؟'; return; } b.disabled = true; await api.deleteEvent(d.delEv); closeEv(); renderEvents(); toast('تم الحذف'); }
+      else if (b.id === 'resetPts') {
+        if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '⚠️ متأكد؟ اضغط مرة ثانية للتصفير'; setTimeout(() => { b.dataset.sure = ''; b.textContent = 'تصفير كل النقاط'; }, 5000); return; }
+        b.disabled = true; const n = await api.resetPoints(); api.clearCache?.(); b.dataset.sure = ''; b.textContent = 'تصفير كل النقاط'; b.disabled = false; toast(`تم تصفير النقاط (انحذف ${n} قيد)`);
+      }
       else if (d.delPt) { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'متأكد؟'; return; } b.disabled = true; await api.deletePoints(d.delPt); openGive = b.closest('[data-give-panel]')?.dataset.givePanel || null; if (current === 'committees') renderCommittees(); else renderPoints(); toast('تم حذف القيد'); }
       else if (d.delChat) { b.disabled = true; await api.deleteChat(d.delChat); }
       else if (d.delTw) { b.disabled = true; await api.deleteTweet(d.delTw); renderTweets(); toast('تم الحذف'); }
@@ -830,19 +928,21 @@ function bind() {
       else if (d.demote) { b.disabled = true; await api.updateUser(d.demote, { approved: true, role: 'member', public: false }); toast('تم اعتماده كعضو'); renderAdmin(); }
       else if (d.reject) { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'متأكد؟'; return; } b.disabled = true; await api.deleteUser(d.reject); toast('تم الحذف'); renderAdmin(); }
       else if (d.save) {
-        const tr = b.closest('tr'), role = tr.querySelector('[data-f=role]')?.value, committee = tr.querySelector('[data-f=committee]')?.value, pointsFor = tr.querySelector('[data-f=pointsFor]').value;
+        const box = b.closest('.mitem'), role = box.querySelector('[data-f=role]').value, committee = box.querySelector('[data-f=committee]').value;
         const u = allCache.find(x => x.uid === d.save);
-        // مسجّل واحد لكل لجنة من كل جنس
-        const dup = pointsFor && allCache.find(x => x.uid !== u.uid && x.approved && x.pointsFor === pointsFor && (x.gender || 'm') === (u.gender || 'm'));
-        if (dup) return toast(`${cname(pointsFor)} (${GROUPS[u.gender || 'm']}) لها مسجّل نقاط: ${dup.name}`, true);
-        const upd = { pointsFor };
-        if (role) { const full = u.approved && seatsFull(u, role, committee); if (full) return toast(full, true); Object.assign(upd, { role, committee: NO_COMMITTEE.includes(role) ? '' : committee, public: !!u.approved && LEAD.includes(role) }); }
-        b.disabled = true; await api.updateUser(d.save, upd); toast('تم الحفظ'); renderAdmin();
+        const full = seatsFull(u, role, committee); if (full && (role !== u.role || committee !== u.committee)) return toast(full, true);
+        if (!NO_COMMITTEE.includes(role) && !committee) return toast('اختر اللجنة', true);
+        b.disabled = true; await api.updateUser(d.save, { role, committee: NO_COMMITTEE.includes(role) ? '' : committee, public: LEAD.includes(role) }); toast('تم حفظ تعديل ' + u.name); openMem = null; renderAdmin();
       }
     } catch (e2) { b.disabled = false; toast(errMsg(e2), true); }
   });
 
   $('#search').oninput = paintAll;
+  $('#fCom').innerHTML = '<option value="">كل اللجان</option>' + COMMITTEES.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('') + '<option value="_none">بدون لجنة</option><option value="_ben">المستفيدون</option>';
+  $('#fCom').onchange = paintAll; $('#fG').onchange = paintAll;
+  $('#adTabs').onclick = e => { const t = e.target.closest('[data-at]'); if (t) adShow(t.dataset.at); };
+  $('#allBox').onclick = e => { const m = e.target.closest('[data-mem]'); if (m) { openMem = openMem === m.dataset.mem ? null : m.dataset.mem; paintAll(); } };
+  $('#recBox').onchange = e => { if (e.target.matches('[data-rec]')) setRecorder(e.target); };
   document.addEventListener('click', e => {
     const t = e.target.closest('.gtabs button'); if (t) { const pg = t.closest('.gtabs').dataset.page; gState[pg] = t.dataset.g; RENDER[pg](); return; }
     const o = e.target.closest('[data-open]');

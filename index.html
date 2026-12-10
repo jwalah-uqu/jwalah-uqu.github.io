@@ -5,7 +5,7 @@
 <meta http-equiv="Cache-Control" content="no-cache">
 <script>
 /* تحديث تلقائي: لو فيه نسخة أحدث من الموقع، الجهاز يحمّلها بدل النسخة المحفوظة عنده */
-(function(){var V='31';try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){t=(t||'').trim();if(!t||t===V)return;var k='jw-up-'+t;if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1');location.replace(location.pathname+'?v='+t+location.hash);}).catch(function(){})}catch(e){}})();
+(function(){var V='34';try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){t=(t||'').trim();if(!t||t===V)return;var k='jw-up-'+t;if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1');location.replace(location.pathname+'?v='+t+location.hash);}).catch(function(){})}catch(e){}})();
 </script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>نادي الجوالة | جامعة أم القرى</title>
@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=31">
+<link rel="stylesheet" href="style.css?v=34">
 </head>
 <body>
 
@@ -33,7 +33,7 @@
     <a href="#events" data-p="events">الفعاليات</a>
     <a href="#chat" data-p="chat" id="navChat" hidden>الشات</a>
     <a href="#points" data-p="points" id="navPoints" hidden>النقاط 🏆</a>
-    <a href="#admin" data-p="admin" id="navAdmin" hidden>الإدارة</a>
+    <a href="#admin" data-p="admin" id="navAdmin" hidden>الإدارة <span class="nbadge" id="navPend" hidden></span></a>
     <a href="#join" data-p="join" id="navJoin" class="cta">دخول / تسجيل</a>
     <a href="#profile" data-p="profile" id="navMe" hidden><span class="dot"></span><span id="navName">حسابي</span></a>
   </div>
@@ -42,6 +42,7 @@
 <main>
 <!-- ============ الرئيسية ============ -->
 <section class="page" data-page="home">
+  <div class="pend-bar" id="pendBar" hidden></div>
   <div class="hero">
     <div class="hero-in">
       <div class="hero-id">
@@ -188,6 +189,16 @@
   </div>
 </div>
 
+<!-- نافذة نهاية التسجيل -->
+<div class="modal" id="doneModal" hidden role="dialog" aria-modal="true" aria-labelledby="doneT">
+  <div class="modal-in card done-in">
+    <div class="done-i" id="doneI">✅</div>
+    <h2 id="doneT"></h2>
+    <p id="doneP"></p>
+    <button type="button" class="btn gold" id="doneGo">ابدأ</button>
+  </div>
+</div>
+
 <!-- ============ الدخول والتسجيل ============ -->
 <section class="page" data-page="join" hidden>
   <div class="narrow" style="max-width:620px">
@@ -199,32 +210,42 @@
         <button type="button" role="tab" id="tabIn" aria-selected="false">تسجيل الدخول</button>
       </div>
       <form id="upForm" autocomplete="on">
-        <label>الاسم الكامل<input name="name" required maxlength="60" autocomplete="name"></label>
-        <div class="row2 cred">
-          <label>البريد الإلكتروني<input name="email" type="email" class="ltr" required autocomplete="email"></label>
-          <label>كلمة المرور <small>6 أحرف على الأقل</small><input name="password" type="password" class="ltr" required minlength="6" autocomplete="new-password"></label>
+        <!-- الخطوة 1: نوع الانضمام -->
+        <div class="step" id="upStep1">
+          <p class="step-t"><span class="step-n">1</span> وش تبي تكون في النادي؟</p>
+          <div class="kinds" role="radiogroup" aria-label="نوع الانضمام">
+            <button type="button" class="kind" data-kind="member"><span class="k-i">🏕️</span><b>عضو في النادي</b><small>تنضم للجنة وتجمع نقاط وتشارك في الفعاليات. <em>تدخل على طول</em></small></button>
+            <button type="button" class="kind" data-kind="beneficiary"><span class="k-i">🤝</span><b>مستفيد</b><small>تحضر الفعاليات والبرامج بدون لجنة ولا نقاط. <em>تدخل على طول</em></small></button>
+            <button type="button" class="kind" data-kind="lead"><span class="k-i">⭐</span><b>منصب إداري</b><small>نائب رئيس، رئيس لجنة أو نائبه، قائد رهط. <em class="w">يحتاج اعتماد الإدارة</em></small></button>
+          </div>
         </div>
-        <fieldset class="seg"><legend>أنا</legend>
-          <label><input type="radio" name="gender" value="m" required> طالب</label>
-          <label><input type="radio" name="gender" value="f" required> طالبة</label>
-        </fieldset>
-        <div class="row2">
-          <label>الكلية<select name="college" class="colSel" required></select></label>
-          <label class="colOther" hidden>اسم الكلية<input name="collegeOther" maxlength="60" placeholder="اكتب اسم كليتك"></label>
+        <!-- الخطوة 2: البيانات -->
+        <div class="step" id="upStep2" hidden>
+          <div class="step-h"><p class="step-t"><span class="step-n">2</span> بياناتك <span class="kind-chip" id="upKindChip"></span></p><button type="button" class="btn ghost sm" id="upBack">→ تغيير</button></div>
+          <input type="hidden" name="kind" id="upKind">
+          <label>الاسم الكامل<input name="name" required maxlength="60" autocomplete="name" placeholder="الاسم الثلاثي"></label>
+          <div class="row2 cred">
+            <label>البريد الإلكتروني<input name="email" type="email" class="ltr" required autocomplete="email"></label>
+            <label>كلمة المرور <small>6 أحرف على الأقل</small><input name="password" type="password" class="ltr" required minlength="6" autocomplete="new-password"></label>
+          </div>
+          <fieldset class="seg"><legend>أنا</legend>
+            <label><input type="radio" name="gender" value="m" required> طالب</label>
+            <label><input type="radio" name="gender" value="f" required> طالبة</label>
+          </fieldset>
+          <div class="row2">
+            <label>الكلية<select name="college" class="colSel" required></select></label>
+            <label class="colOther" hidden>اسم الكلية<input name="collegeOther" maxlength="60" placeholder="اكتب اسم كليتك"></label>
+          </div>
+          <label>التخصص<input name="major" required maxlength="60" placeholder="مثال: علوم الحاسب"></label>
+          <label id="upRoleWrap" hidden>المنصب<select name="role" id="upRole"></select></label>
+          <div class="row2">
+            <label id="upComWrap">اللجنة<select name="committee" id="upCom"></select></label>
+            <label id="upPatrolWrap" hidden><span id="upPatrolLbl">الرهط (اختياري)</span><select name="patrol" id="upPatrol"></select></label>
+          </div>
+          <p class="note" id="upHint"></p>
+          <p class="err" id="upErr" role="alert"></p>
+          <button class="btn gold" id="upSubmit">إنشاء الحساب</button>
         </div>
-        <label>التخصص<input name="major" required maxlength="60" placeholder="مثال: علوم الحاسب"></label>
-        <div class="row2">
-          <label>دورك في النادي<select name="role" id="upRole" required></select></label>
-          <label id="upComWrap">اللجنة<select name="committee" id="upCom"></select></label>
-          <label id="upPatrolWrap" hidden><span id="upPatrolLbl">الرهط (اختياري)</span><select name="patrol" id="upPatrol"></select></label>
-        </div>
-        <div class="row2">
-          <label>حساب X <small>اختياري</small><input name="x" class="ltr" placeholder="@username"></label>
-          <label>LinkedIn <small>اختياري</small><input name="linkedin" class="ltr" placeholder="linkedin.com/in/..."></label>
-        </div>
-        <p class="note">العضو والمستفيد يدخلون مباشرة. الأدوار القيادية (نائب رئيس النادي، رئيس لجنة ونائبه، قائد رهط) تحتاج اعتماد رئاسة النادي. والمستفيد يحضر الفعاليات بدون لجنة ولا نقاط.</p>
-        <p class="err" id="upErr" role="alert"></p>
-        <button class="btn gold" id="upSubmit">إنشاء الحساب</button>
       </form>
       <form id="inForm" hidden>
         <label>البريد الإلكتروني<input name="email" type="email" class="ltr" required autocomplete="email"></label>
@@ -290,11 +311,25 @@
 <!-- ============ الإدارة ============ -->
 <section class="page" data-page="admin" hidden>
   <div class="wrap">
-    <div class="head"><h1>لوحة الإدارة</h1><p>اعتماد طلبات القادة، وإدارة أدوار الأعضاء ولجانهم، وتحديد مسجّلي النقاط (مسجّل لكل لجنة من الطلاب ومسجّلة من الطالبات).</p></div>
-    <div class="card pad"><h2>طلبات بانتظار الاعتماد <span class="badge wait" id="pendN">0</span></h2><div id="pendBox"></div></div>
-    <div class="card pad section"><h2>كل الأعضاء <span class="badge" id="allN">0</span></h2>
-      <input id="search" placeholder="ابحث بالاسم…" style="margin-bottom:10px">
-      <div class="scroll"><table class="tbl"><thead><tr><th>الاسم</th><th>الدور</th><th>اللجنة</th><th>تسجيل النقاط</th><th>الحالة</th><th></th></tr></thead><tbody id="allBox"></tbody></table></div>
+    <div class="head"><h1>لوحة الإدارة</h1><p>اعتماد المناصب الإدارية، وتعديل أدوار الأعضاء، وتحديد فريق تسجيل النقاط.</p></div>
+    <div class="tabs atabs" role="tablist" id="adTabs">
+      <button type="button" role="tab" data-at="req" aria-selected="true">الطلبات <span class="badge wait" id="pendN">0</span></button>
+      <button type="button" role="tab" data-at="mem" aria-selected="false">الأعضاء <span class="badge" id="allN">0</span></button>
+      <button type="button" role="tab" data-at="rec" aria-selected="false">مسجّلو النقاط <span class="badge" id="recN">0/10</span></button>
+    </div>
+    <div class="card pad" data-ap="req"><p class="note" style="margin-bottom:12px">هنا تظهر طلبات المناصب الإدارية فقط. العضو والمستفيد يدخلون مباشرة بدون اعتماد.</p><div id="pendBox"></div></div>
+    <div class="card pad" data-ap="mem" hidden>
+      <div class="filters">
+        <input id="search" placeholder="ابحث بالاسم…" aria-label="بحث">
+        <select id="fCom" aria-label="اللجنة"></select>
+        <select id="fG" aria-label="الجنس"><option value="">الكل</option><option value="m">الطلاب</option><option value="f">الطالبات</option></select>
+      </div>
+      <ul class="mlist" id="allBox"></ul>
+    </div>
+    <div class="card pad" data-ap="rec" hidden>
+      <p class="note">لكل لجنة مسجّل للطلاب ومسجّلة للطالبات. يضيف ويحذف نقاط أعضاء اللجنة من نفس جنسه فقط، وما يسجّل لنفسه.<br>الرئيس ونوابه ورؤساء لجنة التقنية والموارد البشرية ونوابهم عندهم صلاحية كاملة تلقائيًا، فما يحتاجون يتحددون هنا.</p>
+      <div class="recs" id="recBox"></div>
+      <div class="danger"><div><b>تصفير كل النقاط</b><p>يحذف كل النقاط المسجّلة لكل الأعضاء واللجان، ويرجع الترتيب من الصفر. ما يمكن التراجع عنه.</p></div><button type="button" class="btn del" id="resetPts">تصفير كل النقاط</button></div>
     </div>
   </div>
 </section>
@@ -319,7 +354,7 @@
   <symbol id="li" viewBox="0 0 24 24"><path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5ZM3 9.75h4v11H3v-11Zm6.5 0h3.8v1.5h.06c.53-1 1.83-2.05 3.77-2.05 4.03 0 4.77 2.65 4.77 6.1v5.45h-4v-4.83c0-1.15-.02-2.63-1.6-2.63-1.6 0-1.85 1.25-1.85 2.55v4.91h-4v-11Z"/></symbol>
 </svg>
 
-<script src="firebase-config.js?v=31" onerror="window.FIREBASE_CONFIG=null"></script>
-<script src="app.js?v=31"></script>
+<script src="firebase-config.js?v=34" onerror="window.FIREBASE_CONFIG=null"></script>
+<script src="app.js?v=34"></script>
 </body>
 </html>
