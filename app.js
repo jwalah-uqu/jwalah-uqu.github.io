@@ -408,7 +408,7 @@ async function renderTweets() {
   const list = await api.tweets().catch(() => []);
   twCount = list.length;
   const can = isLead(me);
-  const dark = false;
+  const dark = document.documentElement.dataset.theme === 'dark';
   $('#twTrack').innerHTML = list.length ? list.map(t => {
     const id = statusId(t.url), url = postUrl(t.url) || 'https://x.com/jwalah_uqu';
     const fallback = `<div class="who"><img src="assets/img/club-logo.jpg" alt=""><div>نادي الجوالة <span>@jwalah_uqu</span></div></div>
@@ -1003,3 +1003,16 @@ function bind() {
   api.onAuth(u => { me = u; paintNav(); if (first) { first = false; route(); } else route(); });
 })();
 }
+
+// زر الوضع الليلي/النهاري
+(function () {
+  const root = document.documentElement, meta = document.querySelector('meta[name=theme-color]');
+  const paint = () => { const d = root.dataset.theme === 'dark'; if (meta) meta.content = d ? '#03252F' : '#FFFFFF'; const b = document.getElementById('themeBtn'); if (b) { b.setAttribute('aria-pressed', d); b.title = d ? 'الوضع النهاري' : 'الوضع الليلي'; } };
+  paint();
+  document.getElementById('themeBtn')?.addEventListener('click', () => {
+    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    try { localStorage.setItem('jw-theme', root.dataset.theme); } catch (e) {}
+    paint();
+    if (typeof renderTweets === 'function' && document.getElementById('twTrack')) renderTweets().catch?.(() => {});
+  });
+})();
