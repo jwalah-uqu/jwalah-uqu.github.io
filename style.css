@@ -468,3 +468,50 @@ body.noscroll{overflow:hidden}
 .tw-card{background:light-dark(#F4F4F4,#08424D)}
 .brand img{height:64px!important}
 @media(max-width:900px){.theme-btn{order:0;margin-inline-start:auto}.links{order:1;width:100%;margin-inline-start:0}}
+
+/* ====== زينة كشفية (v35) ====== */
+.ni{width:18px;height:18px;flex:none;color:var(--gold);opacity:.9}
+.links a.on .ni{color:#fff}
+.deco{position:fixed;top:64px;bottom:0;width:min(150px,9vw);pointer-events:none;z-index:0;color:var(--gold)}
+.deco-r{right:0}.deco-l{left:0}
+.deco i{position:absolute;top:var(--t);left:50%;width:var(--s);height:var(--s);margin-left:calc(var(--s)/-2);transform:rotate(var(--r));opacity:.32;animation:bob 6s ease-in-out var(--d) infinite}
+.deco i:nth-child(even){color:var(--petrol);opacity:.26}
+:root[data-theme=dark] .deco i,.deco i{filter:drop-shadow(0 4px 6px rgb(0 0 0/.12))}
+.deco svg{width:100%;height:100%}
+@keyframes bob{0%,100%{translate:0 0}50%{translate:0 -10px}}
+@media (max-width:1300px){.deco i{opacity:.18}}
+@media (max-width:900px){.deco{display:none}}
+main,.nav,footer{position:relative;z-index:1}
+.nav{z-index:20}
+
+/* مشهد المخيم في الواجهة */
+.hero{position:relative;overflow:hidden;background:linear-gradient(180deg,#03252F 0%,#00676E 62%,#0C6C78 100%)!important;color:#fff;border-bottom:4px solid var(--gold)}
+.hero-in{position:relative;z-index:2}
+.hero .hero-w,.hero .hero-h{color:#fff}.hero .hero-p{color:#d9ecec}.hero .hero-s{color:#E6C27A}
+.hero .hero-logo.lg-l{display:none!important}.hero .hero-logo.lg-d{display:block!important}
+.hero .btn.ghost{background:transparent!important;color:#fff!important;border:1.5px solid #ffffff88!important}
+.hero .card{position:relative;z-index:2}
+.hero-scene{position:absolute;inset:0;z-index:1;pointer-events:none}
+.stars{position:absolute;inset:0 0 40% 0;background-image:radial-gradient(1.6px 1.6px at 8% 18%,#fff8,transparent),radial-gradient(1.4px 1.4px at 22% 8%,#fff9,transparent),radial-gradient(2px 2px at 37% 26%,#E6C27A,transparent),radial-gradient(1.4px 1.4px at 51% 12%,#fff9,transparent),radial-gradient(1.8px 1.8px at 66% 22%,#fff8,transparent),radial-gradient(1.4px 1.4px at 79% 9%,#fffa,transparent),radial-gradient(2px 2px at 91% 28%,#E6C27A,transparent),radial-gradient(1.3px 1.3px at 14% 38%,#fff6,transparent),radial-gradient(1.3px 1.3px at 58% 40%,#fff6,transparent),radial-gradient(1.3px 1.3px at 86% 44%,#fff6,transparent);animation:tw 4s ease-in-out infinite alternate}
+@keyframes tw{from{opacity:.55}to{opacity:1}}
+.mnt{position:absolute;left:0;width:100%;bottom:0}
+.mnt.m1{height:42%;color:#0a5a62;opacity:.55}
+.mnt.m2{height:26%;color:#03252F;opacity:.55;transform:scaleX(-1)}
+.sc{position:absolute;bottom:4px}
+.pine1{left:2%;width:54px;height:80px;color:#03252F}.pine2{left:6%;width:38px;height:58px;color:#052f39}
+.pine3{right:3%;width:60px;height:90px;color:#03252F}.pine4{right:8%;width:40px;height:60px;color:#052f39}
+.tent1{left:11%;width:96px;height:72px;color:#B08B44}.tent2{right:13%;width:78px;height:58px;color:#C9A24A}
+.fire1{left:19%;width:40px;height:40px;color:#F0A63A;animation:flick 1.6s ease-in-out infinite alternate;filter:drop-shadow(0 0 14px #F0A63A)}
+@keyframes flick{from{transform:scale(1)}to{transform:scale(1.08) translateY(-2px)}}
+@media (max-width:760px){.tent2,.pine4,.pine2{display:none}.tent1{width:70px;height:52px}.fire1{left:24%}}
+@media (prefers-reduced-motion:reduce){.deco i,.stars,.fire1{animation:none}}
+
+/* عناوين الصفحات: حبل وعقدة ذهبية */
+.head h1{position:relative;padding-bottom:22px}
+.head h1::after{content:"";position:absolute;left:50%;bottom:0;width:220px;height:16px;margin-left:-110px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 220 16'%3E%3Cpath d='M0 8H88M132 8H220' stroke='%23B08B44' stroke-width='3' stroke-dasharray='7 4'/%3E%3Cpath d='M88 8c6-10 18-10 22 0s16 10 22 0c-6 10-18 10-22 0s-16-10-22 0z' fill='none' stroke='%23B08B44' stroke-width='3'/%3E%3C/svg%3E") center/contain no-repeat}
+.head{position:relative}
+.head::before{content:"⚜";display:block;font-size:26px;color:var(--gold);line-height:1;margin-bottom:6px}
+.card{transition:transform .2s ease,box-shadow .2s ease}
+.card.ev:hover,.card.ev-click:hover{transform:translateY(-3px);box-shadow:0 16px 34px -18px rgb(0 0 0/.45)}
+h2::before{content:"";width:22px;height:22px;flex:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='44' fill='none' stroke='%23B08B44' stroke-width='8'/%3E%3Cpath d='M50 14 L60 50 L50 86 L40 50 Z' fill='%23B08B44'/%3E%3C/svg%3E") center/contain no-repeat}
+.hero .tw-card{box-shadow:0 18px 40px -20px rgb(0 0 0/.55)}
