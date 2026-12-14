@@ -817,13 +817,13 @@ function bind() {
     const r = upRole(), no = NO_COMMITTEE.includes(r), g = upF.gender.value || 'm', k = $('#upKind').value;
     $('#upRoleWrap').hidden = k !== 'lead';
     $('#upComWrap').hidden = no; $('#upCom').required = !no;
-    const showP = r === 'member' || r === 'patrol_leader', keep = $('#upPatrol').value;
+    const showP = r === 'member' || r === 'beneficiary' || r === 'patrol_leader', keep = $('#upPatrol').value;
     $('#upPatrolWrap').hidden = !showP; $('#upPatrol').required = r === 'patrol_leader';
     $('#upPatrolLbl').textContent = r === 'patrol_leader' ? 'الرهط' : 'الرهط (اختياري)';
     $('#upPatrol').innerHTML = '<option value="">' + (r === 'patrol_leader' ? 'اختر الرهط' : 'بدون رهط') + '</option>' + PATROLS.filter(p => p.g === g).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
     if (PATROLS.some(p => p.id === keep && p.g === g)) $('#upPatrol').value = keep;
     $('#upHint').textContent = k === 'lead' ? `طلبك لمنصب «${ROLES[r]}» يروح للإدارة للاعتماد، وبيوصلك إشعار في الصفحة الرئيسية لما يُعتمد.`
-      : k === 'beneficiary' ? 'بتدخل المنصة على طول، وتقدر تسجّل في الفعاليات.' : 'بتدخل المنصة على طول وتظهر في لجنتك، وتبدأ تجمع نقاط.';
+      : k === 'beneficiary' ? 'بتدخل المنصة على طول، وتقدر تسجّل في الفعاليات. والرهط اختياري لو حاب تنضم لواحد.' : 'بتدخل المنصة على طول وتظهر في لجنتك، وتبدأ تجمع نقاط.';
     $('#upHint').hidden = false;
   };
   const upStep = (n, kind) => {
@@ -855,7 +855,7 @@ function bind() {
     const college = getCollege(f); if (!college) return err.textContent = 'اختر كليتك أو اكتب اسمها.';
     if (!NO_COMMITTEE.includes(role) && !f.committee.value) return err.textContent = 'اختر لجنتك.';
     if (role === 'patrol_leader' && !f.patrol.value) return err.textContent = 'اختر الرهط.';
-    const profile = { name: f.name.value.trim(), gender: f.gender.value, college, role, committee: NO_COMMITTEE.includes(role) ? '' : f.committee.value, patrol: (role === 'member' || role === 'patrol_leader') ? f.patrol.value : '', x: '', linkedin: '', major: f.major.value.trim(), approved: AUTO_APPROVED.includes(role), public: false, createdAt: Date.now() };
+    const profile = { name: f.name.value.trim(), gender: f.gender.value, college, role, committee: NO_COMMITTEE.includes(role) ? '' : f.committee.value, patrol: (role === 'member' || role === 'beneficiary' || role === 'patrol_leader') ? f.patrol.value : '', x: '', linkedin: '', major: f.major.value.trim(), approved: AUTO_APPROVED.includes(role), public: false, createdAt: Date.now() };
     busy($('#upSubmit'), async () => {
       try {
         if (f.dataset.complete) await api.completeProfile(profile);
