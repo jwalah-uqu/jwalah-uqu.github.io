@@ -498,15 +498,31 @@ async function renderLeaders() {
 let openCom = null, comG = 'm', comMembers = [], openGive = null;
 const memberWord = n => n === 1 ? 'عضو' : n === 2 ? 'عضوان' : n >= 3 && n <= 10 ? 'أعضاء' : 'عضو';
 const pointWord = n => Math.abs(n) >= 3 && Math.abs(n) <= 10 ? 'نقاط' : 'نقطة';
+// أيقونة لكل لجنة
+const COM_IC = {
+  pr: '<path d="M4 10v4a1 1 0 0 0 1 1h2l5 4V5L7 9H5a1 1 0 0 0-1 1Z"/><path d="M16 9a3.5 3.5 0 0 1 0 6M18.5 6.5a7 7 0 0 1 0 11"/>',
+  quality: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/><path d="M9 11h2l1-2 1.5 4 1-2H16"/>',
+  comp: '<path d="M8 4h8v5a4 4 0 0 1-8 0V4Z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M9 20h6M10 17h4"/>',
+  hr: '<rect x="4" y="4" width="16" height="11" rx="2"/><path d="M8 20h8M12 15v5"/><circle cx="12" cy="9" r="2"/><path d="M9 13c.5-1.3 1.6-2 3-2s2.5.7 3 2"/>',
+  media: '<path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8Z"/><circle cx="12" cy="12.5" r="3.5"/>',
+};
+const BEN_IC = '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.8 3.6-6 7-6s6.2 2.2 7 6"/><path d="M17.5 4.5l1 1.5 1.8.3-1.3 1.2.3 1.8-1.8-.9"/>';
+const PAT_IC = '<path d="M3 20 12 5l9 15H3Z"/><path d="M12 5v15M9 20l3-5 3 5"/>';
+const svgI = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+
 function comCard(c, i, top, tag) {
   const attrs = tag === 'a' ? `href="#committees"` : `type="button" data-open="${c.id}" aria-expanded="${c.id === openCom}"`;
+  const pct = c.max ? Math.max(4, Math.round(c.pts / c.max * 100)) : 0;
   return `<${tag} class="card ccard ${c.id === top ? 'top' : ''} ${tag === 'button' && c.id === openCom ? 'open' : ''}" ${attrs}>
-      ${c.id === top ? '<span class="first">الأولى</span>' : ''}
-      <span class="cic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9" r="2.6"/><path d="M15.5 14.2c2.4-.2 4.3 1.3 5 4.3"/></svg></span>
+      <div class="cc-h"><span class="cic">${svgI(COM_IC[c.id] || '')}</span><span class="${c.id === top ? 'first' : 'rank'}">${c.id === top ? '🏆 الأولى' : '#' + ar(i + 1)}</span></div>
       <h3>${esc(c.name)}</h3>
       <div class="cnum">${c.n === null ? '' : `<span><b>${ar(c.n)}</b> ${memberWord(c.n)}</span>`}<span class="p"><b>${ar(c.pts)}</b> ${pointWord(c.pts)}</span></div>
+      ${c.m != null ? `<div class="cc-g"><span>👨‍🎓 ${ar(c.m)} طالب</span><span>👩‍🎓 ${ar(c.f)} طالبة</span></div>` : ''}
+      ${c.max ? `<div class="cc-bar" aria-hidden="true"><i style="width:${pct}%"></i></div>` : ''}
+      ${tag === 'button' ? '<span class="cc-go">عرض الأعضاء ←</span>' : ''}
     </${tag}>`;
 }
+let comTab = 'c', openPat = null;
 async function renderCommittees() {
   const box = $('#comBox');
   if (!box.children.length) box.innerHTML = '<p class="empty">جارٍ التحميل…</p>';
@@ -519,14 +535,60 @@ async function renderCommittees() {
   const [st, pubLeaders] = members ? [null, []] : await Promise.all([api.stats().catch(() => null), api.publicLeaders().catch(() => [])]);
   const total = id => pts.filter(p => p.committee === id).reduce((s, p) => s + (+p.amount || 0), 0);
   const inCom = id => (members || []).filter(u => u.committee === id && u.approved && u.role !== 'beneficiary');
-  const ranked = COMMITTEES.map(c => ({ ...c, pts: total(c.id), n: members ? inCom(c.id).length : comCount(st, c.id) })).sort((a, b) => b.pts - a.pts);
+  const inPat = id => (members || []).filter(u => u.patrol === id && u.approved);
+  const ranked = COMMITTEES.map(c => { const l = inCom(c.id); return { ...c, pts: total(c.id), n: members ? l.length : comCount(st, c.id), m: members ? l.filter(u => (u.gender || 'm') === 'm').length : null, f: members ? l.filter(u => u.gender === 'f').length : null }; }).sort((a, b) => b.pts - a.pts);
+  const max = Math.max(0, ...ranked.map(c => c.pts)); ranked.forEach(c => c.max = max);
   const top = ranked[0]?.pts > 0 ? ranked[0].id : null;
-  let html = `<div class="ccards">${ranked.map((c, i) => comCard(c, i, top, 'button')).join('')}</div>`;
-  if (!me) html += '<div class="card pad section" style="text-align:center"><p>تفاصيل اللجان وأعضاؤها وإعلاناتها لأعضاء النادي.</p><a class="btn" href="#join">سجّل دخولك</a></div>';
-  else if (!me.approved) html += '<p class="empty section">طلبك بانتظار اعتماد رئيس النادي، وبعدها تقدر تفتح تفاصيل اللجان.</p>';
-  else html += '<p class="muted section" style="text-align:center">اضغط على أي لجنة عشان تشوف أعضاءها وإعلاناتها.</p>';
+  const comN = ranked.reduce((s, c) => s + (c.n || 0), 0), patN = members ? members.filter(u => u.approved && u.patrol).length : null;
+  const allPts = ranked.reduce((s, c) => s + c.pts, 0);
+  const bens = (members || []).filter(u => u.approved && u.role === 'beneficiary').sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
+
+  let html = `<div class="cstats">
+      <div><b>${ar(COMMITTEES.length)}</b><span>لجان</span></div>
+      <div><b>${ar(PATROLS.length)}</b><span>أرهط</span></div>
+      ${members ? `<div><b>${ar(comN)}</b><span>عضو في اللجان</span></div><div><b>${ar(patN)}</b><span>منضم للأرهط</span></div><div><b>${ar(bens.length)}</b><span>مستفيد</span></div>` : ''}
+      <div class="g"><b>${ar(allPts)}</b><span>${pointWord(allPts)} مجموع</span></div>
+    </div>
+    <div class="tabs ctabs" role="tablist">
+      <button type="button" role="tab" data-ctab="c" aria-selected="${comTab === 'c'}">${svgI(COM_IC.hr)} اللجان</button>
+      <button type="button" role="tab" data-ctab="p" aria-selected="${comTab === 'p'}">${svgI(PAT_IC)} الأرهط</button>
+      <button type="button" role="tab" data-ctab="b" aria-selected="${comTab === 'b'}">${svgI(BEN_IC)} المستفيدون</button>
+    </div>`;
+  if (comTab === 'b') {
+    html += `<div class="card pad bens"><div class="bens-h"><h3>المستفيدون <span class="badge">${members ? ar(bens.length) : ''}</span></h3><p class="muted">يحضرون الفعاليات والبرامج بدون لجنة ولا نقاط، ويقدرون ينضمون لرهط.</p></div>
+      ${members ? (bens.length ? `<ul class="blist">${bens.map(u => `<li><span class="bav">${esc((u.name || '?').trim()[0])}</span><span class="bn"><b>${esc(u.name)}</b><small>${esc([u.college, u.major].filter(Boolean).join(' · '))}</small></span>${u.patrol ? `<span class="badge">${esc(pname(u.patrol))}</span>` : ''}</li>`).join('')}</ul>` : '<p class="empty">ما سجّل أحد كمستفيد بعد.</p>') : ''}</div>`;
+  }
+  else if (comTab === 'c') html += `<div class="ccards">${ranked.map((c, i) => comCard(c, i, top, 'button')).join('')}</div>`;
+  else {
+    const grp = g => `<div class="pgrp"><h3 class="group-t">${g === 'm' ? 'أرهط الطلاب' : 'أرهط الطالبات'}</h3><div class="pcards">${PATROLS.filter(p => p.g === g).map(p => {
+      const l = members ? inPat(p.id) : null, ld = l?.find(u => u.role === 'patrol_leader');
+      return `<button type="button" class="card pcard ${openPat === p.id ? 'open' : ''}" data-pat="${p.id}">
+        <span class="pic">${svgI(PAT_IC)}</span>
+        <h3>${esc(p.name)}</h3>
+        ${l ? `<p class="pl">${ld ? `⭐ ${g === 'f' ? 'القائدة' : 'القائد'}: <b>${esc(ld.name)}</b>` : '<span class="muted">لم يُعتمد القائد بعد</span>'}</p>
+        <div class="cnum"><span><b>${ar(l.length)}</b> ${memberWord(l.length)}</span></div><span class="cc-go">عرض الرهط ←</span>` : ''}
+      </button>`; }).join('')}</div></div>`;
+    html += `<p class="muted" style="margin:0">الأرهط فرق جانبية بجانب اللجان، لكل رهط قائد، ويقدر ينضم لها الأعضاء والمستفيدون.</p>${grp('m')}${grp('f')}`;
+  }
+  if (!me) html += '<div class="card pad section" style="text-align:center"><p>تفاصيل اللجان والأرهط وأعضاؤها لأعضاء النادي.</p><a class="btn" href="#join">سجّل دخولك</a></div>';
+  else if (!me.approved) html += '<p class="empty section">طلبك بانتظار اعتماد رئيس النادي، وبعدها تقدر تفتح تفاصيل اللجان والأرهط.</p>';
   box.innerHTML = html;
 
+  const modal = $('#comModal');
+  const openModal = () => { if (modal.hidden) { modal.hidden = false; document.body.classList.add('noscroll'); $('#comModalX').focus(); } };
+  // نافذة الرهط: القائد وكل الأعضاء
+  if (openPat && me?.approved) {
+    const p = PATROLS.find(x => x.id === openPat), l = inPat(p.id).sort((a, b) => (b.role === 'patrol_leader') - (a.role === 'patrol_leader') || ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || (a.name || '').localeCompare(b.name || '', 'ar'));
+    const ld = l.find(u => u.role === 'patrol_leader'), rest = l.filter(u => u !== ld);
+    $('#comModalBody').innerHTML = `
+      <div class="com-h"><h3 id="comModalT">${esc(p.name)}</h3><span class="count">${p.g === 'f' ? 'رهط طالبات' : 'رهط طلاب'} · ${ar(l.length)} ${memberWord(l.length)}</span></div>
+      <div class="pat-b">
+        <div class="pat-ld">${ld ? `<span class="av">${esc((ld.name || '?').trim()[0])}</span><div><small>${p.g === 'f' ? 'قائدة الرهط' : 'قائد الرهط'}</small><b>${esc(ld.name)}</b></div>` : '<p class="muted" style="margin:0">لم يُعتمد قائد لهذا الرهط بعد.</p>'}</div>
+        <p class="sub-t">أعضاء الرهط (${ar(rest.length)})</p>
+        <ul class="names">${rest.map(u => `<li><span class="mname-s">${esc(u.name)}</span><span class="pm-b">${u.committee ? `<span class="badge">${esc(cname(u.committee))}</span>` : ''}<span class="badge ${u.role === 'beneficiary' ? 'wait' : ''}">${esc(roleName(u))}</span></span></li>`).join('') || '<li class="muted">ما انضم أحد للرهط بعد.</li>'}</ul>
+      </div>`;
+    return openModal();
+  }
   // تفاصيل اللجنة تفتح في نافذة فوق الصفحة مباشرة
   if (!openCom || !me?.approved) return closeComModal(true);
   const c = COMMITTEES.find(x => x.id === openCom);
@@ -535,7 +597,6 @@ async function renderCommittees() {
   const list = byG(comG); comMembers = all;
   const canPost = isAdmin(me) || (isLead(me) && me.committee === c.id);
   const anns = await api.announcements(c.id).catch(() => []);
-  const modal = $('#comModal');
   $('#comModalBody').innerHTML = `
     <div class="com-h"><h3 id="comModalT">${esc(c.name)}</h3><span class="count">${ar(total(c.id))} ${pointWord(total(c.id))} · ${ar(all.length)} ${memberWord(all.length)}</span></div>
     <div class="com-b">
@@ -558,12 +619,12 @@ async function renderCommittees() {
       ${canPost ? `<details class="add"><summary>إعلان جديد للجنة</summary><form data-com="${esc(c.id)}"><textarea name="text" required maxlength="600" aria-label="نص الإعلان"></textarea><button class="btn">نشر</button></form></details>` : ''}</div>
     </div>`;
   if (openGive) { const pn = document.querySelector(`[data-give-panel="${CSS.escape(openGive)}"]`); if (pn) { pn.hidden = false; document.querySelector(`[data-give="${CSS.escape(openGive)}"]`)?.setAttribute('aria-expanded', 'true'); } openGive = null; }
-  if (modal.hidden) { modal.hidden = false; document.body.classList.add('noscroll'); $('#comModalX').focus(); }
+  openModal();
 }
 function closeComModal(silent) {
   const m = $('#comModal'); if (m.hidden) return;
   m.hidden = true; document.body.classList.remove('noscroll');
-  if (!silent) { openCom = null; document.querySelectorAll('.ccard.open').forEach(c => { c.classList.remove('open'); c.setAttribute('aria-expanded', 'false'); }); }
+  if (!silent) { openCom = null; openPat = null; document.querySelectorAll('.ccard.open').forEach(c => { c.classList.remove('open'); c.setAttribute('aria-expanded', 'false'); }); }
 }
 
 // ===================== الفعاليات =====================
@@ -946,13 +1007,15 @@ function bind() {
   document.addEventListener('click', e => {
     const t = e.target.closest('.gtabs button'); if (t) { const pg = t.closest('.gtabs').dataset.page; gState[pg] = t.dataset.g; RENDER[pg](); return; }
     const o = e.target.closest('[data-open]');
-    if (o) { if (!me?.approved) { location.hash = 'join'; return; } openCom = o.dataset.open; comG = me?.gender || 'm'; renderCommittees(); return; }
+    if (o) { if (!me?.approved) { location.hash = 'join'; return; } openCom = o.dataset.open; openPat = null; comG = me?.gender || 'm'; renderCommittees(); return; }
     if (e.target.closest('#comModalX') || e.target.id === 'comModal') { closeComModal(); return; }
     if (e.target.closest('#evModalX') || e.target.id === 'evModal') { closeEv(); return; }
     const eo = e.target.closest('[data-ev-open]'); if (eo && !e.target.closest('button,a')) { showEv(eo.dataset.evOpen); return; }
     const gb = e.target.closest('[data-give]');
     if (gb) { const pn = document.querySelector(`[data-give-panel="${CSS.escape(gb.dataset.give)}"]`); if (pn) { pn.hidden = !pn.hidden; gb.setAttribute('aria-expanded', !pn.hidden); if (!pn.hidden) pn.querySelector('[name=reason]').focus(); } return; }
     const cg = e.target.closest('[data-cg]'); if (cg) { comG = cg.dataset.cg; renderCommittees(); }
+    const ct = e.target.closest('[data-ctab]'); if (ct) { comTab = ct.dataset.ctab; renderCommittees(); return; }
+    const pt = e.target.closest('[data-pat]'); if (pt) { if (!me?.approved) { location.hash = 'join'; return; } openPat = pt.dataset.pat; openCom = null; renderCommittees(); return; }
   });
   document.querySelectorAll('.colSel').forEach(sel => {
     sel.innerHTML = '<option value="">اختر الكلية</option>' + COLLEGES.map(c => `<option>${esc(c)}</option>`).join('') + '<option value="__other">أخرى (اكتب اسمها)</option>';
