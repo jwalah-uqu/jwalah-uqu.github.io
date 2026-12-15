@@ -492,6 +492,7 @@ async function renderLeaders() {
   }
   html += `<h3 class="group-t">الأرهط <span class="muted" style="font-size:14px;font-weight:500">فرق جانبية بجانب اللجان، لكل رهط قائد</span></h3>${patrolsHtml(all, null)}`;
   box.innerHTML = html;
+  if (comTab === 'b') reopenGive();
 }
 
 // ===================== اللجان والنقاط =====================
@@ -523,6 +524,19 @@ function comCard(c, i, top, tag) {
     </${tag}>`;
 }
 let comTab = 'c', openPat = null;
+// سطر عضو: اسمه (زر لو تقدر تسجّل له نقاط) + شاراته + نقاطه + لوحة الإضافة/الحذف
+function giveRow(u, pts, badges) {
+  const mp = memberPoints(pts, u.uid), can = canGive(me, u);
+  const hist = can ? pts.filter(p => p.uid === u.uid).sort((a, b) => b.createdAt - a.createdAt) : [];
+  return `<li class="mrow">${can ? `<button type="button" class="mname" data-give="${esc(u.uid)}" aria-expanded="false" title="إضافة أو حذف نقاط">${esc(u.name)}</button>` : `<span class="mname-s">${esc(u.name)}</span>`}
+    <span class="pm-b">${badges}</span>
+    <span class="mpts" title="النقاط"><b>${ar(mp)}</b> ن</span>
+    ${can ? `<div class="give-p" data-give-panel="${esc(u.uid)}" hidden>
+      <form class="give-f" data-give-form="${esc(u.uid)}"><input name="amount" type="number" min="-100" max="100" step="1" value="1" class="ltr" aria-label="عدد النقاط" required><input name="reason" maxlength="80" placeholder="السبب، مثال: تنظيم فعالية" aria-label="السبب" required><button class="btn sm gold">إضافة</button></form>
+      <ul class="hist">${hist.map(p => `<li><span><b class="${p.amount < 0 ? 'neg' : ''}">${p.amount > 0 ? '+' : ''}${p.amount}</b> ${esc(p.reason)} <small class="muted">· ${esc(p.by || '')} · ${fmtDate(p.createdAt)}</small></span>${canDelPt(me, p) ? `<button type="button" class="btn sm del" data-del-pt="${esc(p.id)}">حذف</button>` : ''}</li>`).join('') || '<li class="muted">ما له نقاط مسجّلة.</li>'}</ul>
+    </div>` : ''}</li>`;
+}
+const reopenGive = () => { if (openGive) { const pn = document.querySelector(`[data-give-panel="${CSS.escape(openGive)}"]`); if (pn) { pn.hidden = false; document.querySelector(`[data-give="${CSS.escape(openGive)}"]`)?.setAttribute('aria-expanded', 'true'); } openGive = null; } };
 async function renderCommittees() {
   const box = $('#comBox');
   if (!box.children.length) box.innerHTML = '<p class="empty">جارٍ التحميل…</p>';
@@ -531,7 +545,7 @@ async function renderCommittees() {
     api.points().catch(() => []),
     me?.approved ? api.users().catch(() => null) : Promise.resolve(null),
   ]);
-  if (members) syncStats(members);
+  if (members) { syncStats(members); comMembers = members.filter(u => u.approved); }
   const [st, pubLeaders] = members ? [null, []] : await Promise.all([api.stats().catch(() => null), api.publicLeaders().catch(() => [])]);
   const total = id => pts.filter(p => p.committee === id).reduce((s, p) => s + (+p.amount || 0), 0);
   const inCom = id => (members || []).filter(u => u.committee === id && u.approved && u.role !== 'beneficiary');
@@ -556,7 +570,7 @@ async function renderCommittees() {
     </div>`;
   if (comTab === 'b') {
     html += `<div class="card pad bens"><div class="bens-h"><h3>المستفيدون <span class="badge">${members ? ar(bens.length) : ''}</span></h3><p class="muted">يحضرون الفعاليات والبرامج بدون لجنة ولا نقاط، ويقدرون ينضمون لرهط.</p></div>
-      ${members ? (bens.length ? `<ul class="blist">${bens.map(u => `<li><span class="bav">${esc((u.name || '?').trim()[0])}</span><span class="bn"><b>${esc(u.name)}</b><small>${esc([u.college, u.major].filter(Boolean).join(' · '))}</small></span>${u.patrol ? `<span class="badge">${esc(pname(u.patrol))}</span>` : ''}</li>`).join('')}</ul>` : '<p class="empty">ما سجّل أحد كمستفيد بعد.</p>') : ''}</div>`;
+      ${members ? (bens.length ? `<ul class="names blist2">${bens.map(u => giveRow(u, pts, `${u.patrol ? `<span class="badge">${esc(pname(u.patrol))}</span>` : ''}<span class="badge">${GENDERS[u.gender || 'm']}</span>`)).join('')}</ul>${isPointsAll(me) ? '<p class="note" style="margin:0">اضغط على اسم المستفيد عشان تضيف أو تحذف نقاطه.</p>' : ''}` : '<p class="empty">ما سجّل أحد كمستفيد بعد.</p>') : ''}</div>`;
   }
   else if (comTab === 'c') html += `<div class="ccards">${ranked.map((c, i) => comCard(c, i, top, 'button')).join('')}</div>`;
   else {
@@ -566,7 +580,7 @@ async function renderCommittees() {
         <span class="pic">${svgI(PAT_IC)}</span>
         <h3>${esc(p.name)}</h3>
         ${l ? `<p class="pl">${ld ? `⭐ ${g === 'f' ? 'القائدة' : 'القائد'}: <b>${esc(ld.name)}</b>` : '<span class="muted">لم يُعتمد القائد بعد</span>'}</p>
-        <div class="cnum"><span><b>${ar(l.length)}</b> ${memberWord(l.length)}</span></div><span class="cc-go">عرض الرهط ←</span>` : ''}
+        <div class="cnum"><span><b>${ar(l.length)}</b> ${memberWord(l.length)}</span><span class="p"><b>${ar(l.reduce((s, u) => s + memberPoints(pts, u.uid), 0))}</b> ن</span></div><span class="cc-go">عرض الرهط ←</span>` : ''}
       </button>`; }).join('')}</div></div>`;
     html += `<p class="muted" style="margin:0">الأرهط فرق جانبية بجانب اللجان، لكل رهط قائد، ويقدر ينضم لها الأعضاء والمستفيدون.</p>${grp('m')}${grp('f')}`;
   }
@@ -581,20 +595,20 @@ async function renderCommittees() {
     const p = PATROLS.find(x => x.id === openPat), l = inPat(p.id).sort((a, b) => (b.role === 'patrol_leader') - (a.role === 'patrol_leader') || ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || (a.name || '').localeCompare(b.name || '', 'ar'));
     const ld = l.find(u => u.role === 'patrol_leader'), rest = l.filter(u => u !== ld);
     $('#comModalBody').innerHTML = `
-      <div class="com-h"><h3 id="comModalT">${esc(p.name)}</h3><span class="count">${p.g === 'f' ? 'رهط طالبات' : 'رهط طلاب'} · ${ar(l.length)} ${memberWord(l.length)}</span></div>
+      <div class="com-h"><h3 id="comModalT">${esc(p.name)}</h3><span class="count">${p.g === 'f' ? 'رهط طالبات' : 'رهط طلاب'} · ${ar(l.length)} ${memberWord(l.length)} · ${ar(l.reduce((s, u) => s + memberPoints(pts, u.uid), 0))} ن</span></div>
       <div class="pat-b">
-        <div class="pat-ld">${ld ? `<span class="av">${esc((ld.name || '?').trim()[0])}</span><div><small>${p.g === 'f' ? 'قائدة الرهط' : 'قائد الرهط'}</small><b>${esc(ld.name)}</b></div>` : '<p class="muted" style="margin:0">لم يُعتمد قائد لهذا الرهط بعد.</p>'}</div>
+        <div class="pat-ld">${ld ? `<span class="av">${esc((ld.name || '?').trim()[0])}</span><div><small>${p.g === 'f' ? 'قائدة الرهط' : 'قائد الرهط'}</small><b>${esc(ld.name)}</b></div><span class="mpts" style="margin-inline-start:auto"><b>${ar(memberPoints(pts, ld.uid))}</b> ن</span>` : '<p class="muted" style="margin:0">لم يُعتمد قائد لهذا الرهط بعد.</p>'}</div>
         <p class="sub-t">أعضاء الرهط (${ar(rest.length)})</p>
-        <ul class="names">${rest.map(u => `<li><span class="mname-s">${esc(u.name)}</span><span class="pm-b">${u.committee ? `<span class="badge">${esc(cname(u.committee))}</span>` : ''}<span class="badge ${u.role === 'beneficiary' ? 'wait' : ''}">${esc(roleName(u))}</span></span></li>`).join('') || '<li class="muted">ما انضم أحد للرهط بعد.</li>'}</ul>
+        <ul class="names">${rest.map(u => giveRow(u, pts, `${u.committee ? `<span class="badge">${esc(cname(u.committee))}</span>` : ''}<span class="badge ${u.role === 'beneficiary' ? 'wait' : ''}">${esc(roleName(u))}</span>`)).join('') || '<li class="muted">ما انضم أحد للرهط بعد.</li>'}</ul>
       </div>`;
-    return openModal();
+    openModal(); return reopenGive();
   }
   // تفاصيل اللجنة تفتح في نافذة فوق الصفحة مباشرة
   if (!openCom || !me?.approved) return closeComModal(true);
   const c = COMMITTEES.find(x => x.id === openCom);
   const all = inCom(c.id).sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role]);
   const byG = g => all.filter(u => (u.gender || 'm') === g);
-  const list = byG(comG); comMembers = all;
+  const list = byG(comG);
   const canPost = isAdmin(me) || (isLead(me) && me.committee === c.id);
   const anns = await api.announcements(c.id).catch(() => []);
   $('#comModalBody').innerHTML = `
@@ -605,21 +619,12 @@ async function renderCommittees() {
           <button type="button" data-cg="m" aria-selected="${comG === 'm'}">الطلاب (${ar(byG('m').length)})</button>
           <button type="button" data-cg="f" aria-selected="${comG === 'f'}">الطالبات (${ar(byG('f').length)})</button>
         </div>
-        <ul class="names">${list.map(u => { const mp = memberPoints(pts, u.uid), can = canGive(me, u);
-          const hist = pts.filter(p => p.uid === u.uid).sort((a, b) => b.createdAt - a.createdAt);
-          return `<li class="mrow">${can ? `<button type="button" class="mname" data-give="${esc(u.uid)}" aria-expanded="false" title="إضافة أو حذف نقاط">${esc(u.name)}</button>` : `<span class="mname-s">${esc(u.name)}</span>`}
-          <span class="badge ${LEAD.includes(u.role) ? 'lead' : ''}">${esc(roleName(u))}</span>
-          <span class="mpts" title="نقاط العضو"><b>${mp}</b> ن</span>
-          ${can ? `<div class="give-p" data-give-panel="${esc(u.uid)}" hidden>
-            <form class="give-f" data-give-form="${esc(u.uid)}"><input name="amount" type="number" min="-100" max="100" step="1" value="1" class="ltr" aria-label="عدد النقاط" required><input name="reason" maxlength="80" placeholder="السبب، مثال: تنظيم فعالية" aria-label="السبب" required><button class="btn sm gold">إضافة</button></form>
-            <ul class="hist">${hist.map(p => `<li><span><b class="${p.amount < 0 ? 'neg' : ''}">${p.amount > 0 ? '+' : ''}${p.amount}</b> ${esc(p.reason)} <small class="muted">· ${esc(p.by || '')} · ${fmtDate(p.createdAt)}</small></span>${canDelPt(me, p) ? `<button type="button" class="btn sm del" data-del-pt="${esc(p.id)}">حذف</button>` : ''}</li>`).join('') || '<li class="muted">ما له نقاط مسجّلة.</li>'}</ul>
-          </div>` : ''}</li>`; }).join('') || `<li class="muted">لا يوجد ${GROUPS[comG]} في هذه اللجنة بعد</li>`}</ul>
+        <ul class="names">${list.map(u => giveRow(u, pts, `<span class="badge ${LEAD.includes(u.role) ? 'lead' : ''}">${esc(roleName(u))}</span>`)).join('') || `<li class="muted">لا يوجد ${GROUPS[comG]} في هذه اللجنة بعد</li>`}</ul>
       </div>
       <div><p class="sub-t">إعلانات اللجنة</p><ul class="ann">${anns.map(a => annItem(a, canDelAnn(a))).join('') || '<li class="empty">لا توجد إعلانات.</li>'}</ul>
       ${canPost ? `<details class="add"><summary>إعلان جديد للجنة</summary><form data-com="${esc(c.id)}"><textarea name="text" required maxlength="600" aria-label="نص الإعلان"></textarea><button class="btn">نشر</button></form></details>` : ''}</div>
     </div>`;
-  if (openGive) { const pn = document.querySelector(`[data-give-panel="${CSS.escape(openGive)}"]`); if (pn) { pn.hidden = false; document.querySelector(`[data-give="${CSS.escape(openGive)}"]`)?.setAttribute('aria-expanded', 'true'); } openGive = null; }
-  openModal();
+  openModal(); reopenGive();
 }
 function closeComModal(silent) {
   const m = $('#comModal'); if (m.hidden) return;
@@ -698,7 +703,7 @@ function renderProfile() {
   const f = $('#meForm');
   f.name.value = me.name || ''; f.x.value = me.x || ''; f.linkedin.value = me.linkedin || ''; f.major.value = me.major || '';
   setCollege(f, me.college || '');
-  if (me.approved && me.role !== 'beneficiary') api.points().then(p => { const n = memberPoints(p, me.uid); $('#myPts').innerHTML = `نقاطي: <b>${ar(n)}</b> ${pointWord(n)}`; $('#myPts').hidden = false; }).catch(() => {}); else $('#myPts').hidden = true;
+  if (me.approved) api.points().then(p => { const n = memberPoints(p, me.uid); $('#myPts').innerHTML = `نقاطي: <b>${ar(n)}</b> ${pointWord(n)}`; $('#myPts').hidden = false; }).catch(() => {}); else $('#myPts').hidden = true;
   $('#meLine').innerHTML = `${GENDERS[me.gender || 'm']} · ${esc(roleName(me))}${me.committee ? ' — ' + esc(cname(me.committee)) : ''}${me.patrol ? ' · ' + esc(pname(me.patrol)) : ''}${me.pointsFor ? ' · مسجّل نقاط ' + esc(cname(me.pointsFor)) : ''} &nbsp; ${me.approved ? '<span class="badge lead">معتمد</span>' : '<span class="badge wait">بانتظار الاعتماد</span>'}`;
 }
 
@@ -713,11 +718,11 @@ function setCollege(f, c) {
 // ===================== الإدارة =====================
 let allCache = [];
 // يرجّع رسالة إذا المقاعد ممتلئة
-function seatsFull(u, role, committee) {
+function seatsFull(u, role, committee, patrol = u.patrol) {
   if (!LIMITS[role]) return '';
   const g = u.gender || 'm';
-  const taken = allCache.filter(x => x.uid !== u.uid && x.approved && x.role === role && (ADMIN.includes(role) || (role === 'patrol_leader' ? x.patrol === u.patrol : x.committee === committee))).length;
-  return taken >= LIMITS[role] ? `اكتمل العدد: ${ROLES[role]} ${ADMIN.includes(role) ? '' : 'في ' + (role === 'patrol_leader' ? pname(u.patrol) : cname(committee))} — الحد ${ar(LIMITS[role])}` : '';
+  const taken = allCache.filter(x => x.uid !== u.uid && x.approved && x.role === role && (ADMIN.includes(role) || (role === 'patrol_leader' ? x.patrol === patrol : x.committee === committee))).length;
+  return taken >= LIMITS[role] ? `اكتمل العدد: ${ROLES[role]} ${ADMIN.includes(role) ? '' : 'في ' + (role === 'patrol_leader' ? pname(patrol) : cname(committee))} — الحد ${ar(LIMITS[role])}` : '';
 }
 let adTab = 'req', openMem = null;
 async function renderAdmin() {
@@ -785,7 +790,7 @@ function lbRow(x, i, compact) {
 async function renderPoints() {
   if (!me?.approved) return;
   const [users, pts] = await Promise.all([api.users().catch(() => []), api.points().catch(() => [])]);
-  const eligible = users.filter(u => u.approved && u.role !== 'beneficiary');
+  const eligible = users.filter(u => u.approved);
   const ranked = eligible.map(u => ({ u, p: memberPoints(pts, u.uid) })).filter(x => x.p > 0)
     .sort((a, b) => b.p - a.p || (a.u.name || '').localeCompare(b.u.name || '', 'ar'));
   const comTotal = id => pts.filter(p => p.committee === id).reduce((s, p) => s + (+p.amount || 0), 0);
@@ -797,8 +802,7 @@ async function renderPoints() {
 
   // ترتيبك أنت
   const myI = ranked.findIndex(x => x.u.uid === me.uid);
-  if (me.role === 'beneficiary') $('#ptMe').innerHTML = '';
-  else {
+  {
     const myP = myI >= 0 ? ranked[myI].p : 0, ahead = myI > 0 ? ranked[myI - 1].p - myP : 0;
     $('#ptMe').innerHTML = `<div class="pt-me"><span class="pt-me-r">${myI >= 0 ? '#' + ar(myI + 1) : '—'}</span><div><b>ترتيبك في النادي</b><small>${myI === 0 ? 'أنت في الصدارة 👑 حافظ عليها!' : myI > 0 ? `باقي لك ${ar(ahead + 1)} ن وتتجاوز اللي قدامك 💪` : 'ابدأ تجمع نقاطك من الفعاليات والتطوع 🌱'}</small></div><span class="pt-me-p"><b>${ar(myP)}</b> ن</span></div>`;
   }
@@ -822,6 +826,17 @@ async function renderPoints() {
       <div class="lbc-h"><span class="lbc-r">${i === 0 && t > 0 ? '🏆' : ar(i + 1)}</span><span class="cic sm">${svgI(COM_IC[c.id] || '')}</span><h3>${esc(c.name)}</h3><span class="lbc-t"><b>${ar(t)}</b> ن</span></div>
       <div class="cc-bar"><i style="width:${Math.max(3, Math.round(Math.max(t, 0) / maxC * 100))}%"></i></div>
       <ol class="lbl">${top.map((x, j) => lbRow(x, j, true)).join('') || '<li class="empty">ما فيه نقاط للحين.</li>'}</ol></div>`).join('');
+
+  // ترتيب الأرهط (مجموع نقاط أعضائها) + توب المستفيدين — منفصل عن ترتيب اللجان
+  const pp = id => ranked.filter(x => x.u.patrol === id);
+  const pats = PATROLS.map(p => ({ p, t: pp(p.id).reduce((s, x) => s + x.p, 0), top: pp(p.id).slice(0, 3) })).sort((a, b) => b.t - a.t);
+  const maxP = Math.max(1, ...pats.map(x => x.t));
+  $('#ptPats').innerHTML = pats.map(({ p, t, top }, i) => `<div class="card lbc ${i === 0 && t > 0 ? 'lead1' : ''}">
+      <div class="lbc-h"><span class="lbc-r">${i === 0 && t > 0 ? '🏆' : ar(i + 1)}</span><span class="cic sm pat">${svgI(PAT_IC)}</span><h3>${esc(p.name)} <small class="muted">· ${p.g === 'f' ? 'طالبات' : 'طلاب'}</small></h3><span class="lbc-t"><b>${ar(t)}</b> ن</span></div>
+      <div class="cc-bar"><i style="width:${Math.max(3, Math.round(Math.max(t, 0) / maxP * 100))}%"></i></div>
+      <ol class="lbl">${top.map((x, j) => lbRow(x, j, true)).join('') || '<li class="empty">ما فيه نقاط للحين.</li>'}</ol></div>`).join('');
+  const topB = ranked.filter(x => x.u.role === 'beneficiary').slice(0, 5);
+  $('#ptBens').innerHTML = topB.length ? topB.map((x, i) => lbRow(x, i)).join('') : '<li class="empty">ما فيه نقاط للمستفيدين للحين.</li>';
 
   // لفريق النقاط: توضيح الصلاحية
   $('#ptRole').innerHTML = (isAdmin(me) ? 'أنت من الرئاسة: تقدر تسجّل نقاط لكل الأعضاء، وتحدد مسجّلي النقاط من لوحة الإدارة.' : isPointsAll(me) ? 'أنت من لجنة التقنية والموارد البشرية: تقدر تسجّل نقاط لكل الأعضاء.' : me.pointsFor ? `أنت ${me.gender === 'f' ? 'مسجّلة' : 'مسجّل'} نقاط <b>${esc(cname(me.pointsFor))}</b> — ${GROUPS[me.gender || 'm']}.` : '') + ' لإضافة أو حذف نقاط: افتح اللجنة واضغط على اسم العضو.';
@@ -861,6 +876,7 @@ function paintAll() {
       ${open ? `<div class="medit">${locked ? `<p class="muted">${self ? 'هذا حسابك، تعدّل بياناتك من «حسابي».' : 'ما تقدر تعدّل حساب رئيس النادي.'}</p>` : `
         <p class="muted" style="margin:0;font-size:14px">${GENDERS[u.gender || 'm']} · ${[u.college, u.major, u.email].filter(Boolean).map(esc).join(' · ')}</p>
         <div class="row2"><label>الدور<select data-f="role">${roleOpts(u.role)}</select></label><label>اللجنة<select data-f="committee">${comOpts(u.committee)}</select></label></div>
+        <label>الرهط<select data-f="patrol"><option value="">بدون رهط</option>${PATROLS.filter(p => p.g === (u.gender || 'm')).map(p => `<option value="${p.id}" ${p.id === u.patrol ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
         <div class="acts"><button class="btn sm" data-save="${esc(u.uid)}">حفظ التعديل</button><button class="btn sm del" data-reject="${esc(u.uid)}">حذف الحساب</button></div>`}</div>` : ''}</li>`;
   }).join('') || '<li class="empty">ما فيه نتائج.</li>';
 }
@@ -1017,11 +1033,12 @@ function bind() {
       else if (d.demote) { b.disabled = true; await api.updateUser(d.demote, { approved: true, role: 'member', public: false }); toast('تم اعتماده كعضو'); renderAdmin(); }
       else if (d.reject) { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'متأكد؟'; return; } b.disabled = true; await api.deleteUser(d.reject); toast('تم الحذف'); renderAdmin(); }
       else if (d.save) {
-        const box = b.closest('.mitem'), role = box.querySelector('[data-f=role]').value, committee = box.querySelector('[data-f=committee]').value;
+        const box = b.closest('.mitem'), role = box.querySelector('[data-f=role]').value, committee = box.querySelector('[data-f=committee]').value, patrol = box.querySelector('[data-f=patrol]').value;
         const u = allCache.find(x => x.uid === d.save);
-        const full = seatsFull(u, role, committee); if (full && (role !== u.role || committee !== u.committee)) return toast(full, true);
+        const full = seatsFull(u, role, committee, patrol); if (full && (role !== u.role || committee !== u.committee || patrol !== (u.patrol || ''))) return toast(full, true);
         if (!NO_COMMITTEE.includes(role) && !committee) return toast('اختر اللجنة', true);
-        b.disabled = true; await api.updateUser(d.save, { role, committee: NO_COMMITTEE.includes(role) ? '' : committee, public: LEAD.includes(role) }); toast('تم حفظ تعديل ' + u.name); openMem = null; renderAdmin();
+        if (role === 'patrol_leader' && !patrol) return toast('قائد الرهط لازم يكون له رهط', true);
+        b.disabled = true; await api.updateUser(d.save, { role, committee: NO_COMMITTEE.includes(role) ? '' : committee, patrol, public: LEAD.includes(role) }); toast('تم حفظ تعديل ' + u.name); openMem = null; renderAdmin();
       }
     } catch (e2) { b.disabled = false; toast(errMsg(e2), true); }
   });

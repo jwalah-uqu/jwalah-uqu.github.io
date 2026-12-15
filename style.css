@@ -621,3 +621,9 @@ body.noscroll main{z-index:70}
 .lbc.lead1 .lbc-r{background:none;font-size:22px}
 .cic.sm{width:38px;height:38px;border-radius:11px;flex:none}.cic.sm svg{width:20px;height:20px}
 .lbc-t{white-space:nowrap;color:var(--muted);font-size:13px}.lbc-t b{color:var(--gold);font-size:20px}
+.cic.sm.pat{background:color-mix(in srgb,var(--gold) 16%,transparent);color:var(--gold)}
+.lbc-h h3 small{font-size:12.5px;font-weight:600}
+.pt-gb{border-top:4px solid var(--gold)}
+.blist2 .mrow{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px;background:var(--bg)}
+.mrow .pm-b{display:inline-flex;gap:6px;flex-wrap:wrap}
+.pat-ld .mpts b{font-size:20px;color:var(--teal)}
