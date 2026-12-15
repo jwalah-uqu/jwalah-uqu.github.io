@@ -9,7 +9,7 @@
 </script>
 <script>
 /* تحديث تلقائي: لو فيه نسخة أحدث من الموقع، الجهاز يحمّلها بدل النسخة المحفوظة عنده */
-(function(){var V='40';try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){t=(t||'').trim();if(!t||t===V)return;var k='jw-up-'+t;if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1');location.replace(location.pathname+'?v='+t+location.hash);}).catch(function(){})}catch(e){}})();
+(function(){var V='41';try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){t=(t||'').trim();if(!t||t===V)return;var k='jw-up-'+t;if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1');location.replace(location.pathname+'?v='+t+location.hash);}).catch(function(){})}catch(e){}})();
 </script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>نادي الجوالة | جامعة أم القرى</title>
@@ -23,7 +23,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=40">
+<link rel="stylesheet" href="style.css?v=41">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0" aria-hidden="true">
@@ -319,13 +319,20 @@
 
 <!-- ============ تسجيل النقاط ============ -->
 <section class="page" data-page="points" hidden>
-  <div class="wrap">
-    <div class="head"><h1>لوحة النقاط</h1><p>الأعلى نقاطًا في النادي كامل، والأعلى في كل لجنة.</p><p class="note" id="ptRole" hidden style="max-width:640px;margin:12px auto 0"></p></div>
-    <div class="card pad lb-card">
-      <div class="lb-h"><h2>🏆 توب 10 في النادي</h2><small class="muted">تتحدث مباشرة</small></div>
-      <ol class="lbl" id="ptTop"></ol>
+  <div class="wrap pts">
+    <div class="pt-hero">
+      <div class="pt-hero-t"><span class="pt-badge">🏆 لوحة الشرف</span><h1>نقاط الجوالة</h1><p>كل نقطة خدمة وعطاء.. وهنا يتصدّر الأبطال</p><span class="live"><i></i> تتحدث مباشرة</span></div>
+      <div class="pt-stats" id="ptStats"></div>
     </div>
-    <h2 class="sec-t">الأعلى في كل لجنة</h2>
+    <p class="note" id="ptRole" hidden style="max-width:760px;margin:0 auto"></p>
+    <div id="ptMe"></div>
+    <div class="card pt-card"><div class="pt-h"><h2>👑 أبطال النادي</h2><small class="muted">الثلاثة الأوائل</small></div><div class="hpod" id="ptPod"></div></div>
+    <div class="pt-g2">
+      <div class="card pt-card pt-gm"><div class="pt-h"><h2>🥇 توب 3 الطلاب</h2></div><ol class="lbl" id="ptM"></ol></div>
+      <div class="card pt-card pt-gf"><div class="pt-h"><h2>🥇 توب 3 الطالبات</h2></div><ol class="lbl" id="ptF"></ol></div>
+    </div>
+    <div class="card pt-card"><div class="pt-h"><h2>🔟 توب 10 في النادي</h2><small class="muted">من المركز 4 إلى 10</small></div><ol class="lbl" id="ptTop"></ol></div>
+    <div class="pt-h pt-sec"><h2>🏕️ ترتيب اللجان</h2><small class="muted">مجموع نقاط كل لجنة والأعلى فيها</small></div>
     <div class="lbcs" id="ptComs"></div>
   </div>
 </section>
@@ -376,7 +383,7 @@
   <symbol id="li" viewBox="0 0 24 24"><path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5ZM3 9.75h4v11H3v-11Zm6.5 0h3.8v1.5h.06c.53-1 1.83-2.05 3.77-2.05 4.03 0 4.77 2.65 4.77 6.1v5.45h-4v-4.83c0-1.15-.02-2.63-1.6-2.63-1.6 0-1.85 1.25-1.85 2.55v4.91h-4v-11Z"/></symbol>
 </svg>
 
-<script src="firebase-config.js?v=40" onerror="window.FIREBASE_CONFIG=null"></script>
-<script src="app.js?v=40"></script>
+<script src="firebase-config.js?v=41" onerror="window.FIREBASE_CONFIG=null"></script>
+<script src="app.js?v=41"></script>
 </body>
 </html>

@@ -777,27 +777,55 @@ const MEDALS = ['🥇', '🥈', '🥉'];
 function lbRow(x, i, compact) {
   const mine = x.u.uid === me?.uid;
   return `<li class="lb ${i < 3 ? 'm' + (i + 1) : ''} ${mine ? 'me' : ''}">
-    <span class="lb-r">${i < 3 ? MEDALS[i] : i + 1}</span>
+    <span class="lb-r">${i < 3 ? MEDALS[i] : ar(i + 1)}</span>
     <span class="lb-av">${initial(x.u.name)}</span>
     <span class="lb-n"><b>${esc(x.u.name)}${mine ? ' <i class="you">أنت</i>' : ''}</b>${compact ? '' : `<small>${esc(x.u.committee ? cname(x.u.committee) : roleName(x.u))}</small>`}</span>
-    <span class="lb-p"><b>${x.p}</b> ن</span></li>`;
+    <span class="lb-p"><b>${ar(x.p)}</b> ن</span></li>`;
 }
 async function renderPoints() {
   if (!me?.approved) return;
   const [users, pts] = await Promise.all([api.users().catch(() => []), api.points().catch(() => [])]);
-  const ranked = users.filter(u => u.approved && u.role !== 'beneficiary')
-    .map(u => ({ u, p: memberPoints(pts, u.uid) })).filter(x => x.p > 0)
+  const eligible = users.filter(u => u.approved && u.role !== 'beneficiary');
+  const ranked = eligible.map(u => ({ u, p: memberPoints(pts, u.uid) })).filter(x => x.p > 0)
     .sort((a, b) => b.p - a.p || (a.u.name || '').localeCompare(b.u.name || '', 'ar'));
-  $('#ptTop').innerHTML = ranked.length ? ranked.slice(0, 10).map((x, i) => lbRow(x, i)).join('') : '<li class="empty">ما فيه نقاط للحين.</li>';
   const comTotal = id => pts.filter(p => p.committee === id).reduce((s, p) => s + (+p.amount || 0), 0);
-  $('#ptComs').innerHTML = COMMITTEES.map(c => ({ c, t: comTotal(c.id), top: ranked.filter(x => x.u.committee === c.id).slice(0, 3) }))
-    .sort((a, b) => b.t - a.t)
-    .map(({ c, t, top }) => `<div class="card lbc"><div class="lbc-h"><h3>${esc(c.name)}</h3><span><b>${t}</b> ن</span></div>
-      <ol class="lbl">${top.map((x, i) => lbRow(x, i, true)).join('') || '<li class="empty">ما فيه نقاط للحين.</li>'}</ol></div>`).join('');
-  // لفريق النقاط: توضيح الصلاحية + سجل النقاط
+  const coms = COMMITTEES.map(c => ({ c, t: comTotal(c.id), top: ranked.filter(x => x.u.committee === c.id).slice(0, 3) })).sort((a, b) => b.t - a.t);
+  const all = ranked.reduce((s, x) => s + x.p, 0), maxC = Math.max(1, ...coms.map(x => x.t));
+
+  $('#ptStats').innerHTML = [['مجموع النقاط', all, 'g'], ['عضو عنده نقاط', ranked.length, ''], ['اللجنة الأولى', coms[0]?.t > 0 ? coms[0].c.name.replace(/^(لجنة|قسم) /, '') : '—', 't']]
+    .map(([l, v, k]) => `<div class="${k}"><b>${typeof v === 'number' ? ar(v) : esc(v)}</b><span>${l}</span></div>`).join('');
+
+  // ترتيبك أنت
+  const myI = ranked.findIndex(x => x.u.uid === me.uid);
+  if (me.role === 'beneficiary') $('#ptMe').innerHTML = '';
+  else {
+    const myP = myI >= 0 ? ranked[myI].p : 0, ahead = myI > 0 ? ranked[myI - 1].p - myP : 0;
+    $('#ptMe').innerHTML = `<div class="pt-me"><span class="pt-me-r">${myI >= 0 ? '#' + ar(myI + 1) : '—'}</span><div><b>ترتيبك في النادي</b><small>${myI === 0 ? 'أنت في الصدارة 👑 حافظ عليها!' : myI > 0 ? `باقي لك ${ar(ahead + 1)} ن وتتجاوز اللي قدامك 💪` : 'ابدأ تجمع نقاطك من الفعاليات والتطوع 🌱'}</small></div><span class="pt-me-p"><b>${ar(myP)}</b> ن</span></div>`;
+  }
+
+  // منصة الأبطال
+  const pod = ranked.slice(0, 3), order = [1, 0, 2];
+  $('#ptPod').innerHTML = pod.length ? order.filter(i => pod[i]).map(i => { const x = pod[i], mine = x.u.uid === me.uid; return `<div class="hp hp${i + 1} ${mine ? 'me' : ''}">
+      ${i === 0 ? '<span class="crown">👑</span>' : ''}
+      <span class="hp-av">${initial(x.u.name)}<i>${MEDALS[i]}</i></span>
+      <b class="hp-n">${esc(x.u.name)}${mine ? ' <i class="you">أنت</i>' : ''}</b>
+      <small>${esc(x.u.committee ? cname(x.u.committee) : roleName(x.u))}</small>
+      <div class="hp-st"><span class="hp-p">${ar(x.p)} <small>ن</small></span><span class="hp-k">${ar(i + 1)}</span></div></div>`; }).join('')
+    : '<p class="empty">ما فيه نقاط للحين. أول نقطة تسجّل تفتح المنصة 🏁</p>';
+
+  const g3 = g => { const l = ranked.filter(x => (x.u.gender || 'm') === g).slice(0, 3); return l.length ? l.map((x, i) => lbRow(x, i)).join('') : '<li class="empty">ما فيه نقاط للحين.</li>'; };
+  $('#ptM').innerHTML = g3('m'); $('#ptF').innerHTML = g3('f');
+  const rest = ranked.slice(3, 10);
+  $('#ptTop').innerHTML = rest.length ? rest.map((x, i) => lbRow(x, i + 3)).join('') : '<li class="empty">لسا ما وصلنا للمركز الرابع.</li>';
+
+  $('#ptComs').innerHTML = coms.map(({ c, t, top }, i) => `<div class="card lbc ${i === 0 && t > 0 ? 'lead1' : ''}">
+      <div class="lbc-h"><span class="lbc-r">${i === 0 && t > 0 ? '🏆' : ar(i + 1)}</span><span class="cic sm">${svgI(COM_IC[c.id] || '')}</span><h3>${esc(c.name)}</h3><span class="lbc-t"><b>${ar(t)}</b> ن</span></div>
+      <div class="cc-bar"><i style="width:${Math.max(3, Math.round(Math.max(t, 0) / maxC * 100))}%"></i></div>
+      <ol class="lbl">${top.map((x, j) => lbRow(x, j, true)).join('') || '<li class="empty">ما فيه نقاط للحين.</li>'}</ol></div>`).join('');
+
+  // لفريق النقاط: توضيح الصلاحية
   $('#ptRole').innerHTML = (isAdmin(me) ? 'أنت من الرئاسة: تقدر تسجّل نقاط لكل الأعضاء، وتحدد مسجّلي النقاط من لوحة الإدارة.' : isPointsAll(me) ? 'أنت من لجنة التقنية والموارد البشرية: تقدر تسجّل نقاط لكل الأعضاء.' : me.pointsFor ? `أنت ${me.gender === 'f' ? 'مسجّلة' : 'مسجّل'} نقاط <b>${esc(cname(me.pointsFor))}</b> — ${GROUPS[me.gender || 'm']}.` : '') + ' لإضافة أو حذف نقاط: افتح اللجنة واضغط على اسم العضو.';
   $('#ptRole').hidden = !isPointsTeam(me);
-
 }
 // اللوحة تتحدث لحالها كل 20 ثانية وهي مفتوحة
 setInterval(() => { if (current === 'points' && !document.hidden && api) { api.clearCache?.(); renderPoints(); } }, 20000);
