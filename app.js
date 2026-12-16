@@ -46,9 +46,13 @@ const isAdmin = u => !!u && u.approved && ADMIN.includes(u.role);
 // صلاحية النقاط الكاملة (لكل الأعضاء): الرئيس ونوابه + رؤساء لجنة التقنية والموارد البشرية ونوابهم
 const isPointsAll = u => isAdmin(u) || (!!u && u.approved && u.committee === 'hr' && ['leader', 'deputy'].includes(u.role));
 // مسجّلو النقاط (8): كل واحد مسؤول عن لجنة وحدة (pointsFor) ويسجّل لأعضائها من نفس جنسه
-const isPointsTeam = u => isPointsAll(u) || (!!u && u.approved && !!u.pointsFor);
-const canGive = (u, target) => !!u && !!target && (isPointsAll(u) || (u.approved && !!u.pointsFor && u.uid !== target.uid && u.pointsFor === target.committee && (u.gender || 'm') === (target.gender || 'm')));
-const canDelPt = (u, p) => isPointsAll(u) || (!!u && p.byUid === u.uid);
+const isPointsTeam = u => isPointsAll(u) || (!!u && u.approved && (!!u.pointsFor || (u.role === 'patrol_leader' && !!u.patrol)));
+// مين يقدر يسجّل نقاط لمين — وما أحد يسجّل لنفسه أبدًا
+const canGive = (u, target) => !!u && !!target && !!u.approved && u.uid !== target.uid && (
+  isPointsAll(u)
+  || (!!u.pointsFor && u.pointsFor === target.committee && (u.gender || 'm') === (target.gender || 'm'))   // مسجّل لجنة: لجنته ونفس جنسه
+  || (u.role === 'patrol_leader' && !!u.patrol && u.patrol === target.patrol));                           // قائد الرهط: أعضاء رهطه
+const canDelPt = (u, p) => !!u && p.uid !== u.uid && (isPointsAll(u) || p.byUid === u.uid);
 // مستشار النادي ومشرفوه
 const STAFF = [
   { name: 'أ. أحمد حبيب الله', title: 'مشرف النادي' },
@@ -492,7 +496,6 @@ async function renderLeaders() {
   }
   html += `<h3 class="group-t">الأرهط <span class="muted" style="font-size:14px;font-weight:500">فرق جانبية بجانب اللجان، لكل رهط قائد</span></h3>${patrolsHtml(all, null)}`;
   box.innerHTML = html;
-  if (comTab === 'b') reopenGive();
 }
 
 // ===================== اللجان والنقاط =====================
@@ -523,7 +526,20 @@ function comCard(c, i, top, tag) {
       ${tag === 'button' ? '<span class="cc-go">عرض الأعضاء ←</span>' : ''}
     </${tag}>`;
 }
-let comTab = 'c', openPat = null;
+let comTab = 'c', openPat = null, comQ = '', comPts = [];
+// البحث بالاسم في كل الأعضاء والمستفيدين (بدون ما نفرّق بين الهمزات والتاء المربوطة)
+const normAr = s => (s || '').toLowerCase().replace(/[أإآا]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[\u064B-\u0652ـ]/g, '').replace(/\s+/g, ' ').trim();
+function paintComSearch() {
+  const res = $('#comRes'), main = $('#comMain'); if (!res) return;
+  const q = normAr(comQ);
+  res.hidden = !q; main.hidden = !!q;
+  if (!q) return;
+  const hits = comMembers.filter(u => normAr(u.name).includes(q))
+    .sort((a, b) => memberPoints(comPts, b.uid) - memberPoints(comPts, a.uid)).slice(0, 40);
+  res.innerHTML = `<div class="card pad cres"><p class="cres-h">${hits.length ? `${ar(hits.length)} ${hits.length === 1 ? 'نتيجة' : 'نتائج'} لـ «${esc(comQ.trim())}»` : `ما لقينا أحد باسم «${esc(comQ.trim())}»`}</p>
+    ${hits.length ? `<ul class="names blist2">${hits.map(u => giveRow(u, comPts, `${u.committee ? `<span class="badge">${esc(cname(u.committee))}</span>` : ''}${u.patrol ? `<span class="badge">${esc(pname(u.patrol))}</span>` : ''}<span class="badge ${LEAD.includes(u.role) ? 'lead' : u.role === 'beneficiary' ? 'wait' : ''}">${esc(roleName(u))}</span>`)).join('')}</ul>` : ''}</div>`;
+  reopenGive();
+}
 // سطر عضو: اسمه (زر لو تقدر تسجّل له نقاط) + شاراته + نقاطه + لوحة الإضافة/الحذف
 function giveRow(u, pts, badges) {
   const mp = memberPoints(pts, u.uid), can = canGive(me, u);
@@ -568,6 +584,8 @@ async function renderCommittees() {
       <button type="button" role="tab" data-ctab="p" aria-selected="${comTab === 'p'}">${svgI(PAT_IC)} الأرهط</button>
       <button type="button" role="tab" data-ctab="b" aria-selected="${comTab === 'b'}">${svgI(BEN_IC)} المستفيدون</button>
     </div>`;
+  if (members) html += `<div class="csearch"><span class="cs-i">${svgI('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>')}</span><input id="comQ" type="search" placeholder="ابحث عن اسم عضو أو مستفيد…" aria-label="بحث عن اسم" autocomplete="off" value="${esc(comQ)}"><span class="cs-k">/</span></div><div id="comRes" hidden></div>`;
+  html += '<div id="comMain">';
   if (comTab === 'b') {
     html += `<div class="card pad bens"><div class="bens-h"><h3>المستفيدون <span class="badge">${members ? ar(bens.length) : ''}</span></h3><p class="muted">يحضرون الفعاليات والبرامج بدون لجنة ولا نقاط، ويقدرون ينضمون لرهط.</p></div>
       ${members ? (bens.length ? `<ul class="names blist2">${bens.map(u => giveRow(u, pts, `${u.patrol ? `<span class="badge">${esc(pname(u.patrol))}</span>` : ''}<span class="badge">${GENDERS[u.gender || 'm']}</span>`)).join('')}</ul>${isPointsAll(me) ? '<p class="note" style="margin:0">اضغط على اسم المستفيد عشان تضيف أو تحذف نقاطه.</p>' : ''}` : '<p class="empty">ما سجّل أحد كمستفيد بعد.</p>') : ''}</div>`;
@@ -584,9 +602,13 @@ async function renderCommittees() {
       </button>`; }).join('')}</div></div>`;
     html += `<p class="muted" style="margin:0">الأرهط فرق جانبية بجانب اللجان، لكل رهط قائد، ويقدر ينضم لها الأعضاء والمستفيدون.</p>${grp('m')}${grp('f')}`;
   }
+  html += '</div>';
   if (!me) html += '<div class="card pad section" style="text-align:center"><p>تفاصيل اللجان والأرهط وأعضاؤها لأعضاء النادي.</p><a class="btn" href="#join">سجّل دخولك</a></div>';
   else if (!me.approved) html += '<p class="empty section">طلبك بانتظار اعتماد رئيس النادي، وبعدها تقدر تفتح تفاصيل اللجان والأرهط.</p>';
   box.innerHTML = html;
+  comPts = pts;
+  if (members) paintComSearch();
+  if (comTab === 'b' && !comQ.trim()) reopenGive();
 
   const modal = $('#comModal');
   const openModal = () => { if (modal.hidden) { modal.hidden = false; document.body.classList.add('noscroll'); $('#comModalX').focus(); } };
@@ -839,7 +861,9 @@ async function renderPoints() {
   $('#ptBens').innerHTML = topB.length ? topB.map((x, i) => lbRow(x, i)).join('') : '<li class="empty">ما فيه نقاط للمستفيدين للحين.</li>';
 
   // لفريق النقاط: توضيح الصلاحية
-  $('#ptRole').innerHTML = (isAdmin(me) ? 'أنت من الرئاسة: تقدر تسجّل نقاط لكل الأعضاء، وتحدد مسجّلي النقاط من لوحة الإدارة.' : isPointsAll(me) ? 'أنت من لجنة التقنية والموارد البشرية: تقدر تسجّل نقاط لكل الأعضاء.' : me.pointsFor ? `أنت ${me.gender === 'f' ? 'مسجّلة' : 'مسجّل'} نقاط <b>${esc(cname(me.pointsFor))}</b> — ${GROUPS[me.gender || 'm']}.` : '') + ' لإضافة أو حذف نقاط: افتح اللجنة واضغط على اسم العضو.';
+  $('#ptRole').innerHTML = (isAdmin(me) ? 'أنت من الرئاسة: تقدر تسجّل نقاط لكل الأعضاء، وتحدد مسجّلي النقاط من لوحة الإدارة.' : isPointsAll(me) ? 'أنت من لجنة التقنية والموارد البشرية: تقدر تسجّل نقاط لكل الأعضاء.' : me.pointsFor ? `أنت ${me.gender === 'f' ? 'مسجّلة' : 'مسجّل'} نقاط <b>${esc(cname(me.pointsFor))}</b> — ${GROUPS[me.gender || 'm']}.` : '')
+    + (me.role === 'patrol_leader' && me.patrol ? ` ${me.gender === 'f' ? 'وأنتِ قائدة' : 'وأنت قائد'} <b>${esc(pname(me.patrol))}</b>: تسجّل نقاط أعضاء رهطك.` : '')
+    + ' لإضافة أو حذف نقاط: من صفحة «اللجان» اضغط على اسم العضو، أو ابحث عنه. وما أحد يقدر يسجّل لنفسه.';
   $('#ptRole').hidden = !isPointsTeam(me);
 }
 // اللوحة تتحدث لحالها كل 20 ثانية وهي مفتوحة
@@ -1059,6 +1083,7 @@ function bind() {
     const gb = e.target.closest('[data-give]');
     if (gb) { const pn = document.querySelector(`[data-give-panel="${CSS.escape(gb.dataset.give)}"]`); if (pn) { pn.hidden = !pn.hidden; gb.setAttribute('aria-expanded', !pn.hidden); if (!pn.hidden) pn.querySelector('[name=reason]').focus(); } return; }
     const cg = e.target.closest('[data-cg]'); if (cg) { comG = cg.dataset.cg; renderCommittees(); }
+    const cq = e.target.closest('[data-cq-clear]'); if (cq) { comQ = ''; $('#comQ').value = ''; paintComSearch(); return; }
     const ct = e.target.closest('[data-ctab]'); if (ct) { comTab = ct.dataset.ctab; renderCommittees(); return; }
     const pt = e.target.closest('[data-pat]'); if (pt) { if (!me?.approved) { location.hash = 'join'; return; } openPat = pt.dataset.pat; openCom = null; renderCommittees(); return; }
   });
@@ -1110,7 +1135,6 @@ function bind() {
   let first = true;
   api.onAuth(u => { me = u; paintNav(); if (first) { first = false; route(); } else route(); });
 })();
-}
 
 // زر الوضع الليلي/النهاري
 (function () {
@@ -1124,3 +1148,11 @@ function bind() {
     if (typeof renderTweets === 'function' && document.getElementById('twTrack')) renderTweets().catch?.(() => {});
   });
 })();
+
+// البحث في صفحة اللجان: يتحدث مع كل حرف، وزر / يركّز على البحث
+document.addEventListener('input', e => { if (e.target.id === 'comQ') { comQ = e.target.value; paintComSearch(); } });
+document.addEventListener('keydown', e => {
+  if (e.key === '/' && current === 'committees' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && $('#comQ') && $('#comModal').hidden) { e.preventDefault(); $('#comQ').focus(); }
+  if (e.key === 'Escape' && e.target.id === 'comQ' && e.target.value) { e.stopPropagation(); comQ = ''; e.target.value = ''; paintComSearch(); }
+});
+}
