@@ -707,7 +707,7 @@ async function renderEvents() {
       ${isLead(me) ? `<button class="btn sm del" data-del-ev="${esc(e.id)}">حذف</button>` : ''}</div>${goers}`;
   };
   evView = { list, full };
-  box.innerHTML = `<h3 class="group-t">القادمة</h3>${up.map(card).join('') || '<p class="empty">لا توجد فعاليات قادمة.</p>'}${past.length ? `<h3 class="group-t">السابقة</h3>${past.map(card).join('')}` : ''}`;
+  box.innerHTML = `<h3 class="group-t">القادمة</h3>${up.map(card).join('') || '<div class="w-empty"><img src="assets/img/wahhaj.webp" alt="" loading="lazy"><p><b>ما فيه فعاليات قادمة الحين</b>وهّاج يجهّز للمغامرة الجاية 🏕️ تابع الصفحة!</p></div>'}${past.length ? `<h3 class="group-t">السابقة</h3>${past.map(card).join('')}` : ''}`;
   if (openEv) showEv(openEv);
 }
 let evView = null, openEv = null;
@@ -967,7 +967,7 @@ function bind() {
 
   const showDone = (role, approved) => {
     const f = (upF.gender?.value || me?.gender) === 'f';
-    $('#doneI').textContent = approved ? '🎉' : '⏳';
+    $('#doneI').innerHTML = `<img src="assets/img/wahhaj.webp" alt=""><span>${approved ? '🎉' : '⏳'}</span>`;
     $('#doneT').textContent = approved ? (f ? 'أهلًا فيكِ في نادي الجوالة!' : 'أهلًا فيك في نادي الجوالة!') : 'وصل طلبك للإدارة';
     $('#doneP').innerHTML = approved
       ? (role === 'beneficiary' ? 'حسابك جاهز. تقدر تتصفح الفعاليات وتسجّل حضورك فيها.' : 'حسابك جاهز وصرت ضمن لجنتك. تابع الفعاليات، واجمع نقاطك 💪')
@@ -1124,9 +1124,170 @@ function bind() {
   addEventListener('hashchange', route);
 }
 
+
+// ===================== وهّاج: المرشد الكشفي =====================
+// مساعد داخل المنصة يرد من بيانات المنصة ومن معلومات كشفية جاهزة (بدون خادم ولا تكلفة)
+const W = (() => {
+  const LAW = ['صادق', 'مخلص', 'نافع', 'صديق للجميع', 'مقتصد', 'مبتسم', 'رفيق بالحيوان ومحافظ على الطبيعة', 'مهذب', 'مطيع', 'نظيف في فكره وقوله وعمله ومظهره'];
+  const FIELDS = ['التربية الدينية', 'التربية الوطنية', 'التربية الكشفية', 'التربية الاجتماعية والبيئية', 'التربية العقلية والأنشطة العلمية', 'التربية الصحية', 'التربية الرياضية'];
+  const TIPS = [
+    'الكشاف يبتسم في كل الظروف، وابتسامتك أول خدمة تقدمها للي حولك 😊',
+    'شعارنا «كن مستعدًا»: جهّز شنطتك قبل أي معسكر بيوم، مو بساعة 🎒',
+    'كل فعالية تحضرها أو تتطوع فيها ممكن تزيد نقاطك 🏆',
+    'العقدة المربعة أول عقدة يتعلمها الكشاف، وتنفع لربط حبلين بنفس السماكة 🪢',
+    'اترك المكان أنظف مما كان، هذي من أساسيات حياة الخلاء 🌿',
+    'الكشاف رفيق بالحيوان ومحافظ على الطبيعة، وهذا بند من القانون الكشفي 🦅',
+    'التحية الكشفية بثلاث أصابع، تذكّرنا ببنود الوعد الكشفي ✋',
+    'العمل بروح الفريق أسرع طريق للإنجاز. تعرّف على أعضاء لجنتك 🤝',
+  ];
+  const QUIZ = [
+    { q: 'مين مؤسس الحركة الكشفية؟', a: ['روبرت بادن باول', 'توماس إديسون', 'جيمس كوك'], c: 0, e: 'روبرت بادن باول أسسها سنة 1907م بعد مخيم جزيرة براونسي في بريطانيا.' },
+    { q: 'وش هو شعار الكشافة؟', a: ['اعمل بصمت', 'كن مستعدًا', 'العلم نور'], c: 1, e: 'شعار الكشافة «كن مستعدًا»، يعني يكون الكشاف جاهز دائمًا للخدمة.' },
+    { q: 'كم عدد بنود القانون الكشفي؟', a: ['7 بنود', '10 بنود', '12 بند'], c: 1, e: 'القانون الكشفي 10 بنود، أولها «الكشاف صادق».' },
+    { q: 'كم عدد المجالات الكشفية؟', a: ['5 مجالات', '7 مجالات', '9 مجالات'], c: 1, e: 'المجالات الكشفية سبعة، منها الدينية والوطنية والرياضية.' },
+    { q: 'بأي يد يصافح الكشافة بعضهم؟', a: ['اليمنى', 'اليسرى', 'الاثنتين'], c: 1, e: 'المصافحة الكشفية تكون باليد اليسرى، لأنها الأقرب للقلب.' },
+    { q: 'وش من هذي من بنود القانون الكشفي؟', a: ['الكشاف مبتسم', 'الكشاف سريع', 'الكشاف مشهور'], c: 0, e: 'من بنود القانون: الكشاف مبتسم، وصادق، ومخلص، ونافع.' },
+    { q: 'وش تسمى المجموعة الصغيرة من الكشافة اللي لها قائد؟', a: ['اللجنة', 'الرهط', 'الفريق الأول'], c: 1, e: 'الرهط مجموعة صغيرة لها قائد، وفي منصتنا تقدر تنضم لرهط.' },
+  ];
+  let open = false, quiz = null, busyT = null, greeted = false;
+  const el = id => document.getElementById(id);
+  const n = s => normAr(s).replace(/[؟?!.,،]/g, ' ');
+  const has = (t, ...ws) => ws.some(w => t.includes(normAr(w)));
+  const first = () => (me?.name || '').trim().split(/\s+/)[0] || '';
+  const go = (page, label) => `<button type="button" class="w-act" data-wgo="${page}">${label}</button>`;
+  const chips = list => `<div class="w-chips">${list.map(c => `<button type="button" class="w-chip" data-wq="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
+  const MAIN = ['كم نقاطي؟', 'وش الفعاليات الجاية؟', 'كيف أتطوع؟', 'تحدّني بسؤال كشفي', 'القانون الكشفي', 'كيف تنحسب النقاط؟'];
+
+  function add(html, who = 'w') {
+    const box = el('wMsgs'); if (!box) return;
+    const d = document.createElement('div'); d.className = 'w-m ' + who;
+    d.innerHTML = who === 'w' ? `<img src="assets/img/wahhaj-head.webp" alt="" class="w-av"><div class="w-b">${html}</div>` : `<div class="w-b">${esc(html)}</div>`;
+    box.appendChild(d); box.scrollTop = box.scrollHeight;
+  }
+  function say(html) {
+    // "يكتب..." قصيرة عشان يحس إنه يرد
+    const box = el('wMsgs'); const t = document.createElement('div'); t.className = 'w-m w typing';
+    t.innerHTML = '<img src="assets/img/wahhaj-head.webp" alt="" class="w-av"><div class="w-b"><i></i><i></i><i></i></div>';
+    box.appendChild(t); box.scrollTop = box.scrollHeight;
+    clearTimeout(busyT); busyT = setTimeout(() => { t.remove(); add(html); }, 420 + Math.min(600, html.length * 2));
+  }
+
+  async function answer(raw) {
+    const t = n(raw);
+    if (quiz) { const i = quiz.a.findIndex(x => n(x) === t); if (i >= 0) return quizAnswer(i); }
+    if (!t) return;
+    // تحية وشكر
+    if (has(t, 'شكرا', 'يعطيك العافيه', 'تسلم', 'مشكور')) return say(`العفو${first() ? ' يا ' + esc(first()) : ''}! الكشاف في خدمة الجميع 🦅${chips(['تحدّني بسؤال كشفي', 'نصيحة اليوم'])}`);
+    if (has(t, 'من انت', 'مين انت', 'وش انت', 'عرفني بنفسك', 'تعرف بنفسك') || t === 'وهاج') return say(`أنا <b>وهّاج</b> 🦅، صقر نادي الجوالة وتميمته. عيني حادّة وجناحي قوي، وشعاري «كن مستعدًا». أساعدك تعرف نقاطك، والفعاليات، وطريقة استخدام المنصة، وأعلّمك عن الكشافة.${chips(MAIN.slice(0, 4))}`);
+    if (has(t, 'السلام', 'سلام', 'هلا', 'مرحبا', 'اهلين', 'هاي', 'صباح', 'مساء')) return say(`${has(t, 'السلام') ? 'وعليكم السلام ورحمة الله' : 'هلا والله'}${first() ? ' يا ' + esc(first()) : ''} 👋 وش أقدر أساعدك فيه؟${chips(MAIN)}`);
+    // نقاطي وترتيبي
+    if (has(t, 'نقاطي', 'كم نقطه', 'كم نقطة', 'ترتيبي', 'رصيدي', 'مركزي')) return myPoints();
+    if (has(t, 'المتصدر', 'الاول', 'الأول', 'توب', 'الصداره', 'افضل عضو', 'مين الاعلى')) return topList();
+    // الفعاليات والتطوع
+    if (has(t, 'تطوع', 'متطوع')) return say(`طريقة التطوع سهلة 🙋:<br>١. افتح صفحة «الفعاليات».<br>٢. اضغط على الفعالية عشان تنفتح تفاصيلها.<br>٣. إذا كانت تحتاج متطوعين، بتلقى زر «أتطوّع»، وتشوف كم باقي من المقاعد.<br>والتطوع ممكن يزيد نقاطك 💪${go('events', 'افتح الفعاليات')}`);
+    if (has(t, 'فعاليه', 'فعاليات', 'فعالية', 'الجاي', 'القادمه', 'نشاط', 'انشطه', 'معسكر')) return events();
+    // النقاط وطريقة احتسابها
+    if (has(t, 'كيف النقاط', 'تنحسب', 'احتساب', 'مين يسجل', 'تسجيل النقاط', 'كيف اجمع', 'كيف ازيد', 'اكسب نقاط', 'النقاط')) return say(`النقاط تجيك على مشاركتك: حضور الفعاليات، والتطوع، والتنظيم، والمهام 🏆<br><br><b>مين يسجّلها؟</b><br>• الرئيس ونوابه، ورؤساء لجنة التقنية والموارد البشرية ونوابهم: لكل الأعضاء.<br>• مسجّلو اللجان: كل واحد للجنته ونفس جنسه.<br>• قائد الرهط: لأعضاء رهطه.<br>وما أحد يقدر يسجّل لنفسه ✋${go('points', 'افتح لوحة الشرف')}`);
+    // العضوية
+    if (has(t, 'مستفيد', 'الفرق بين', 'نوع العضويه', 'عضويه', 'اسجل في المنصه', 'كيف اسجل', 'تسجيل')) return say(`فيه ثلاث أنواع للانضمام:<br>🏕️ <b>عضو</b>: تنضم للجنة وتجمع نقاط، وتدخل على طول.<br>🤝 <b>مستفيد</b>: تحضر الفعاليات وتجمع نقاط بدون لجنة، وتقدر تنضم لرهط.<br>⭐ <b>منصب إداري</b>: نائب رئيس، رئيس لجنة أو نائبه، قائد رهط، ويحتاج اعتماد الإدارة.${me ? '' : go('join', 'سجّل الحين')}`);
+    if (has(t, 'رهط', 'ارهط', 'الرهط')) return say(`الأرهط فرق جانبية بجانب اللجان ⛺، لكل رهط قائد يقدر يسجّل نقاط أعضائه. ينضم لها الأعضاء والمستفيدون، ولها ترتيب خاص في لوحة الشرف.${me?.patrol ? `<br>وأنت في <b>${esc(pname(me.patrol))}</b> 💚` : ''}${go('committees', 'شوف الأرهط')}`);
+    if (has(t, 'لجان', 'لجنه', 'لجنتي', 'اللجنة')) return say(`لجان النادي الخمس:<br>${COMMITTEES.map(c => '• ' + esc(c.name)).join('<br>')}${me?.committee ? `<br><br>وأنت في <b>${esc(cname(me.committee))}</b> 💚` : ''}${go('committees', 'افتح صفحة اللجان')}`);
+    // ثقافة كشفية
+    if (has(t, 'وعد')) return say(`<b>الوعد الكشفي</b> ✋<br>«أعد أن أبذل غاية جهدي في أن أقوم بما يجب عليّ نحو الله، ثم الملك والوطن، وأن أساعد الناس في جميع الظروف، وأن أعمل بقانون الكشافة.»${chips(['القانون الكشفي', 'المجالات الكشفية'])}`);
+    if (has(t, 'قانون')) return say(`<b>القانون الكشفي</b> 📜<br>${LAW.map((x, i) => `${ar(i + 1)}. الكشاف ${esc(x)}`).join('<br>')}${chips(['الوعد الكشفي', 'تحدّني بسؤال كشفي'])}`);
+    if (has(t, 'مجالات', 'مجال')) return say(`<b>المجالات الكشفية السبعة</b> 🧭<br>${FIELDS.map((x, i) => `${ar(i + 1)}. ${esc(x)}`).join('<br>')}`);
+    if (has(t, 'بادن', 'مؤسس', 'اسس الكشافه', 'تاريخ الكشافه')) return say(`<b>روبرت بادن باول</b> 🎖️ مؤسس الحركة الكشفية. وُلد في لندن سنة 1857م، وأقام أول مخيم كشفي تجريبي في جزيرة براونسي سنة 1907م، وبعدها ألّف كتاب «الكشفية للفتيان». ونحتفل بذكرى ميلاده في 22 فبراير.${go('about', 'اقرأ أكثر في «من نحن»')}`);
+    if (has(t, 'شعار الكشافه', 'كن مستعد', 'شعارنا', 'شعارك')) return say('شعار الكشافة <b>«كن مستعدًا»</b> 💪، يعني تكون جاهز في أي وقت تخدم فيه دينك ووطنك والناس.');
+    if (has(t, 'تعريف', 'وش الكشافه', 'ما هي الكشافه', 'وش الكشفيه', 'الحركه الكشفيه', 'الجواله')) return say(`<b>الحركة الكشفية</b> حركة تربوية تطوعية غير سياسية، تهدف لتنمية الفرد دينيًا ووطنيًا وجسديًا وعقليًا واجتماعيًا، من خلال التعلّم بالممارسة والعمل الجماعي وخدمة المجتمع وحياة الخلاء 🏕️<br>و<b>الجوالة</b> هي المرحلة الكشفية للشباب الجامعي.${go('about', 'من نحن')}`);
+    if (has(t, 'سؤال', 'تحدي', 'تحداني', 'تحدني', 'اختبرني', 'مسابقه', 'لغز')) return startQuiz();
+    if (has(t, 'نصيحه', 'نصيحة', 'معلومه', 'فائده')) return say(`💡 ${TIPS[Math.floor(Math.random() * TIPS.length)]}${chips(['نصيحة ثانية', 'تحدّني بسؤال كشفي'])}`);
+    // المنصة
+    if (has(t, 'ليلي', 'نهاري', 'الوضع', 'دارك', 'الثيم')) return say('تقدر تبدّل بين الوضع الليلي 🌙 والنهاري ☀️ من الزر الدائري اللي في الشريط العلوي، والمنصة تحفظ اختيارك.');
+    if (has(t, 'تواصل', 'حساب النادي', 'تويتر', 'اكس', 'انستا', 'تيك توك')) return say('حساب النادي في إكس وتيك توك: <b dir="ltr">@jwalah_uqu</b> 📲 تابعونا عشان يوصلكم كل جديد.');
+    if (has(t, 'بحث', 'ابحث', 'الاقي عضو', 'وين فلان')) return say(`في صفحة «اللجان» فيه خانة بحث 🔎 تكتب فيها اسم أي عضو أو مستفيد، ويطلع لك لجنته ورهطه ونقاطه.${go('committees', 'افتح البحث')}`);
+    if (has(t, 'حسابي', 'بياناتي', 'اغير اسمي', 'كلمه المرور', 'احذف حسابي')) return say(`بياناتك تعدّلها من صفحة «حسابي» 👤${me ? go('profile', 'افتح حسابي') : go('join', 'سجّل دخولك')}`);
+    return say(`ما فهمت عليك تمامًا 🦅 جرّب واحد من هذي:${chips(MAIN)}`);
+  }
+
+  async function myPoints() {
+    if (!me) return say(`سجّل دخولك أول، وبعدها أقولك نقاطك وترتيبك 😉${go('join', 'سجّل دخولك')}`);
+    if (!me.approved) return say('طلبك للحين بانتظار اعتماد الإدارة ⏳، وأول ما يُعتمد تشوف نقاطك.');
+    const [users, pts] = await Promise.all([api.users().catch(() => []), api.points().catch(() => [])]);
+    const ranked = users.filter(u => u.approved).map(u => ({ u, p: memberPoints(pts, u.uid) })).filter(x => x.p > 0).sort((a, b) => b.p - a.p);
+    const i = ranked.findIndex(x => x.u.uid === me.uid), mine = memberPoints(pts, me.uid);
+    const last = pts.filter(p => p.uid === me.uid).sort((a, b) => b.createdAt - a.createdAt)[0];
+    let msg = `عندك <b class="w-big">${ar(mine)} ن</b> ${mine > 0 ? '🏆' : ''}<br>`;
+    if (i === 0) msg += 'وأنت <b>الأول في النادي</b> 👑 حافظ على الصدارة!';
+    else if (i > 0) msg += `ترتيبك <b>#${ar(i + 1)}</b> من ${ar(ranked.length)}، وباقي لك <b>${ar(ranked[i - 1].p - mine + 1)} ن</b> وتتجاوز اللي قدامك 💪`;
+    else msg += 'لسا ما عندك نقاط. احضر الفعاليات وتطوّع وبتبدأ تجمع 🌱';
+    if (last) msg += `<br><small class="muted">آخر نقاط: ${last.amount > 0 ? '+' : ''}${ar(last.amount)} — ${esc(last.reason)}</small>`;
+    say(msg + go('points', 'افتح لوحة الشرف'));
+  }
+  async function topList() {
+    if (!me?.approved) return say(`لوحة الشرف لأعضاء النادي 🏆${me ? '' : go('join', 'سجّل دخولك')}`);
+    const [users, pts] = await Promise.all([api.users().catch(() => []), api.points().catch(() => [])]);
+    const r = users.filter(u => u.approved).map(u => ({ u, p: memberPoints(pts, u.uid) })).filter(x => x.p > 0).sort((a, b) => b.p - a.p).slice(0, 3);
+    if (!r.length) return say('ما فيه نقاط للحين، يمكن تكون أنت أول واحد 😉');
+    say(`أبطال النادي الحين 👑<br>${r.map((x, i) => `${MEDALS[i]} ${esc(x.u.name)} — <b>${ar(x.p)} ن</b>`).join('<br>')}${go('points', 'لوحة الشرف كاملة')}`);
+  }
+  async function events() {
+    const today = new Date().toISOString().slice(0, 10);
+    const evs = (await api.events().catch(() => [])).filter(e => e.date >= today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3);
+    if (!evs.length) return say(`ما فيه فعاليات قادمة الحين 🏕️ تابع صفحة الفعاليات، وأول ما تنزل فعالية بتشوفها هناك.${go('events', 'صفحة الفعاليات')}`);
+    say(`الفعاليات الجاية 📅<br>${evs.map(e => { const d = new Date(e.date + 'T00:00'); const v = (e.volunteers || []).length; return `<button type="button" class="w-ev" data-wev="${esc(e.id)}"><b>${esc(e.title)}</b><small>${d.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' })}${e.time ? ' · ' + esc(e.time) : ''}${e.place ? ' · ' + esc(e.place) : ''}${e.needVol && e.volNeeded ? ` · 🙋 ${ar(v)}/${ar(e.volNeeded)}` : ''}</small></button>`; }).join('')}<small class="muted">اضغط على الفعالية تشوف تفاصيلها وتسجّل.</small>`);
+  }
+  function startQuiz() {
+    const q = QUIZ[Math.floor(Math.random() * QUIZ.length)]; quiz = q;
+    say(`🧠 <b>سؤال كشفي:</b><br>${esc(q.q)}<div class="w-chips q">${q.a.map((a, i) => `<button type="button" class="w-chip" data-wa="${i}">${esc(a)}</button>`).join('')}</div>`);
+  }
+  function quizAnswer(i) {
+    const q = quiz; if (!q) return; quiz = null;
+    document.querySelectorAll('#wMsgs [data-wa]').forEach(b => { b.disabled = true; if (+b.dataset.wa === q.c) b.classList.add('ok'); else if (+b.dataset.wa === i) b.classList.add('no'); });
+    add(q.a[i], 'u');
+    say(`${i === q.c ? '✅ <b>صح عليك!</b> عين صقر 🦅' : `❌ قريب! الجواب الصحيح: <b>${esc(q.a[q.c])}</b>`}<br>${esc(q.e)}${chips(['سؤال ثاني', 'نصيحة اليوم'])}`);
+  }
+
+  function toggle(v = !open) {
+    open = v; const p = el('wPanel'); p.hidden = !open; el('wFab').setAttribute('aria-expanded', open); el('wTease')?.remove();
+    if (open) {
+      if (!greeted) { greeted = true; const h = new Date().getHours(); add(`${h < 12 ? 'صباح الخير' : 'مساء الخير'}${first() ? ' يا <b>' + esc(first()) + '</b>' : ''} 👋<br>أنا <b>وهّاج</b>، صقر نادي الجوالة 🦅 اسألني عن نقاطك، أو الفعاليات، أو أي شي كشفي.${chips(MAIN)}`); }
+      setTimeout(() => el('wIn')?.focus(), 60);
+    }
+  }
+  function send(text) { text = (text || '').trim(); if (!text) return; add(text, 'u'); answer(text); }
+
+  function mount() {
+    const root = document.createElement('div'); root.id = 'wahhaj';
+    root.innerHTML = `
+      <div class="w-panel" id="wPanel" hidden role="dialog" aria-label="وهّاج المرشد الكشفي">
+        <div class="w-head"><img src="assets/img/wahhaj-head.webp" alt=""><div><b>وهّاج</b><small><i></i> المرشد الكشفي</small></div><button type="button" class="w-x" id="wX" aria-label="إغلاق">×</button></div>
+        <div class="w-msgs" id="wMsgs" aria-live="polite"></div>
+        <form class="w-form" id="wForm"><input id="wIn" placeholder="اسأل وهّاج…" autocomplete="off" maxlength="200" aria-label="اكتب سؤالك"><button aria-label="إرسال">${svgI('<path d="M20 4 3 11l7 2 2 7 8-16Z"/>')}</button></form>
+      </div>
+      <button type="button" class="w-fab" id="wFab" aria-expanded="false" aria-controls="wPanel" aria-label="افتح وهّاج المرشد الكشفي"><img src="assets/img/wahhaj-head.webp" alt=""></button>`;
+    document.body.appendChild(root);
+    el('wFab').onclick = () => toggle();
+    el('wX').onclick = () => toggle(false);
+    el('wForm').onsubmit = e => { e.preventDefault(); const i = el('wIn'); send(i.value); i.value = ''; };
+    root.addEventListener('click', e => {
+      const q = e.target.closest('[data-wq]'); if (q) return send(q.dataset.wq);
+      const a = e.target.closest('[data-wa]'); if (a && !a.disabled) return quizAnswer(+a.dataset.wa);
+      const g = e.target.closest('[data-wgo]'); if (g) { location.hash = g.dataset.wgo; if (innerWidth < 640) toggle(false); return; }
+      const v = e.target.closest('[data-wev]'); if (v) { openEv = v.dataset.wev; if (innerWidth < 640) toggle(false); if (current === 'events') renderEvents(); else location.hash = 'events'; }
+    });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && open) toggle(false); });
+    // فقاعة ترحيب مرة وحدة في الجلسة
+    try { if (!sessionStorage.getItem('w-tease')) { sessionStorage.setItem('w-tease', '1'); setTimeout(() => { if (open) return; const b = document.createElement('button'); b.type = 'button'; b.id = 'wTease'; b.className = 'w-tease'; b.innerHTML = 'هلا! أنا <b>وهّاج</b> 🦅 اسألني'; b.onclick = () => toggle(true); root.appendChild(b); setTimeout(() => b.remove(), 9000); }, 2500); } } catch (e) {}
+  }
+  const tip = () => TIPS[Math.floor(Date.now() / 864e5) % TIPS.length];
+  return { mount, toggle, ask: t => { toggle(true); setTimeout(() => send(t), 200); }, tip };
+})();
+
 // ===================== التشغيل =====================
 (async () => {
-  renderAboutOnce(); bind();
+  renderAboutOnce(); bind(); W.mount();
+  $('#wTip').textContent = W.tip();
+  document.addEventListener('click', e => { if (e.target.closest('[data-wopen]')) W.toggle(true); const k = e.target.closest('[data-wask]'); if (k) W.ask(k.dataset.wask); });
   const cfg = window.FIREBASE_CONFIG;
   if (cfg && cfg.apiKey) {
     try { api = withCache(await FirebaseBackend(cfg)); console.info('[jwalah] متصل بـ Firebase:', cfg.projectId); }
