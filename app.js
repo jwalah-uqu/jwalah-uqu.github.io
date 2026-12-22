@@ -700,6 +700,7 @@ async function renderEvents() {
     const goers = isLead(me) && n ? `<details class="vnames"><summary>أسماء المسجّلين</summary><p>${e.attendees.map(id => esc(nameOf(id) || 'عضو')).join('، ')}</p></details>` : '';
     return `<div class="ev ev-full">${h.date}<div class="ev-b"><h3 id="evModalT">${esc(e.title)}</h3>${h.meta}</div></div>
       ${e.desc ? `<div class="ev-desc"><p class="sub-t">عن الفعالية</p><p>${esc(e.desc)}</p></div>` : ''}
+      ${me?.approved ? `<div class="tasks" id="evTasks" data-eid="${esc(e.id)}"><p class="sub-t">📋 مهام الفعالية</p><p class="muted">جاري التحميل…</p></div>` : ''}
       ${volHtml(e)}
       ${rolesHtml(e)}
       <div class="ev-a"><span class="muted" style="font-size:14px">${ar(n)} مسجّل</span>
@@ -709,15 +710,205 @@ async function renderEvents() {
   evView = { list, full };
   box.innerHTML = `<h3 class="group-t">القادمة</h3>${up.map(card).join('') || '<div class="w-empty"><img src="assets/img/wahhaj.webp" alt="" loading="lazy"><p><b>ما فيه فعاليات قادمة الحين</b>وهّاج يجهّز للمغامرة الجاية 🏕️ تابع الصفحة!</p></div>'}${past.length ? `<h3 class="group-t">السابقة</h3>${past.map(card).join('')}` : ''}`;
   if (openEv) showEv(openEv);
+  tkBadges();
 }
 let evView = null, openEv = null;
 function showEv(id) {
   const e = evView?.list.find(x => x.id === id), m = $('#evModal');
   if (!e) { closeEv(); return; }
-  openEv = id; $('#evModalBody').innerHTML = evView.full(e);
+  openEv = id; $('#evModalBody').innerHTML = evView.full(e); tkLoad(e);
   if (m.hidden) { m.hidden = false; document.body.classList.add('noscroll'); $('#evModalX').focus(); }
 }
 function closeEv() { const m = $('#evModal'); openEv = null; if (m.hidden) return; m.hidden = true; document.body.classList.remove('noscroll'); }
+const TK_CLUB = 'jwalah', TK_CLUB_AR = 'نادي الجوالة';
+const TK_UNITS = COMMITTEES.map(c => ({ id: c.id, sections: [] }));
+// توزيع أنواع المهام على لجان الجوالة
+function TK_ROLE(role) {
+  return { plan: ['comp'], partner: ['pr'], logistics: ['comp'], volunteers: ['hr'], survey: ['quality'], media: ['media'], register: ['hr'], certs: ['hr'], report: ['hr'], content: ['quality'] }[role];
+}
+
+// ===================== مهام الفعاليات =====================
+// كل فعالية لها مهام موزّعة على اللجان والأقسام، بموعد تسليم، وقائد اللجنة يعلّم «تمّت»
+const TK_TODAY = () => new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);
+const tkAdd = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const tkDays = iso => Math.round((new Date(iso + 'T12:00:00Z') - new Date(TK_TODAY() + 'T12:00:00Z')) / 864e5);
+const tkFmt = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+const tkSecs = c => (TK_UNITS.find(u => u.id === c)?.sections || []);
+const tkCName = c => COMMITTEES.find(x => x.id === c)?.name || c;
+
+// قوالب المهام الأساسية (الأيام نسبةً لتاريخ الفعالية)
+function tkTemplate(e) {
+  const t = (e.title || '') + ' ' + (e.desc || ''), place = e.place || '';
+  const online = /عن ?بُ?عد|webex|zoom|زوم|منصة x|بث/i.test(place);
+  const greet = /^(عيد|يوم التأسيس|اليوم الوطني|يوم العلم|جرعة)/.test((e.title || '').trim()) || (!place && /عيد|تأسيس|تهنئة/.test(t));
+  const visit = /زيارة|رحلة|جولة|مخيم|معسكر/.test(t);
+  const L = [];
+  const T = (role, title, off) => { const u = TK_ROLE(role, e); L.push({ committee: u[0], section: u[1] || '', title, off }); };
+  if (greet) {
+    T('media', 'تصميم بطاقة/تغريدة المناسبة واعتمادها', -5);
+    T('media', 'نشر التهنئة على X والواتساب في وقتها', 0);
+    return L;
+  }
+  T('plan', 'إعداد خطة الفعالية والبرنامج الزمني وتوزيع الأدوار', -14);
+  T('partner', visit ? 'مخاطبة الجهة المستضيفة وأخذ الموافقة الرسمية' : 'التنسيق مع المتحدثين والجهات المشاركة وتأكيد حضورهم', -12);
+  if (visit) T('logistics', 'حجز النقل وتحديد نقطة التجمّع ووقت الانطلاق', -7);
+  else if (online) T('logistics', 'تجهيز رابط البث واختباره (الصوت والعرض)', -2);
+  else T('logistics', 'حجز المكان وطلب التجهيزات (صوت، شاشة، طاولات)', -10);
+  T('content', 'إعداد المحتوى والمواد (عرض، مطويات، أسئلة، هدايا)', -5);
+  T('media', 'تصميم إعلان الفعالية واعتماده', -7);
+  T('media', 'نشر الإعلان على X والواتساب', -5);
+  T('register', 'فتح نموذج التسجيل ومتابعة أعداد المسجّلين', -5);
+  T('volunteers', 'حصر المتطوعين وتوزيعهم على المهام', -3);
+  if (!online) T('logistics', visit ? 'تنظيم التجمّع والانطلاق والتأكد من الحضور يوم الرحلة' : 'تجهيز المكان واستقبال الحضور يوم الفعالية', 0);
+  T('media', 'التغطية والتصوير يوم الفعالية', 0);
+  T('media', 'نشر تغريدة ختام الفعالية مع الصور', 1);
+  T('survey', 'إرسال استبيان التقييم وتوثيق الأثر والأرقام', 2);
+  T('certs', 'إصدار شهادات الشكر للمتطوعين والمشاركين', 3);
+  T('report', 'رفع تقرير الفعالية', 4);
+  return L;
+}
+
+// طبقة البيانات: Firebase أو تخزين محلي في الوضع التجريبي
+const TK = (() => {
+  const live = () => api?.mode === 'live' && window.firebase?.apps?.length;
+  const col = () => firebase.firestore().collection('tasks');
+  const K = TK_CLUB + '-demo-tasks';
+  const ld = () => { try { return JSON.parse(localStorage.getItem(K)) || []; } catch { return []; } };
+  const sv = l => { try { localStorage.setItem(K, JSON.stringify(l)); } catch {} };
+  return {
+    async list(eid) {
+      if (live()) { const s = await col().where('eid', '==', eid).get(); return s.docs.map(d => ({ id: d.id, ...d.data() })); }
+      return ld().filter(t => t.eid === eid);
+    },
+    async all() {
+      if (live()) { const s = await col().get(); return s.docs.map(d => ({ id: d.id, ...d.data() })); }
+      return ld();
+    },
+    async add(list) {
+      if (live()) { const b = firebase.firestore().batch(); list.forEach(t => b.set(col().doc(), t)); await b.commit(); return; }
+      const l = ld(); list.forEach(t => l.push({ id: 't' + Date.now() + Math.random().toString(36).slice(2, 6), ...t })); sv(l);
+    },
+    async set(id, p) { if (live()) return col().doc(id).update(p); const l = ld(), t = l.find(x => x.id === id); Object.assign(t, p); sv(l); },
+    async del(id) { if (live()) return col().doc(id).delete(); sv(ld().filter(x => x.id !== id)); },
+  };
+})();
+
+const tkCanManage = () => isLead(me);
+const tkCanDone = t => !!me?.approved && (isAdmin(me) || (me.committee === t.committee && (['leader', 'deputy'].includes(me.role) || (me.role === 'section' && (!t.section || me.section === t.section)))));
+let tkCache = { eid: null, list: [] }, tkAll = null; const tkOpen = new Set();
+
+function tkWa(e, ts) {
+  const lines = [`*مهام ${TK_CLUB_AR}* 📋`, `📌 الفعالية: ${e.title}`, `🗓️ ${tkFmt(e.date)}${e.place ? ' — ' + e.place : ''}`, ''];
+  let lastU = '';
+  ts.forEach(t => {
+    const u = tkCName(t.committee) + (t.section ? ' / ' + t.section : '');
+    if (u !== lastU) { lines.push(`🧩 *${u}*`); lastU = u; }
+    lines.push(`${t.done ? '✅' : '▫️'} ${t.title} — ⏰ قبل ${tkFmt(t.due)}`);
+  });
+  lines.push('', `للمتابعة وتعليم المهمة «تمّت»: ${location.origin}/#events`);
+  return 'https://wa.me/?text=' + encodeURIComponent(lines.join('\n'));
+}
+
+function tkDue(t) {
+  if (t.done) return `<span class="tk-due ok">تمّت</span>`;
+  const n = tkDays(t.due);
+  const cls = n < 0 ? 'late' : n <= 2 ? 'soon' : '';
+  const txt = n < 0 ? `متأخرة ${ar(-n)} يوم` : n === 0 ? 'اليوم' : n === 1 ? 'بكرة' : `باقي ${ar(n)} يوم`;
+  return `<span class="tk-due ${cls}" title="${esc(tkFmt(t.due))}">⏰ ${esc(tkFmt(t.due))} · ${txt}</span>`;
+}
+
+function tkPaint(e) {
+  const box = document.getElementById('evTasks'); if (!box || box.dataset.eid !== e.id) return;
+  const ts = tkCache.list.slice().sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : (a.order || 0) - (b.order || 0)));
+  const done = ts.filter(t => t.done).length, pct = ts.length ? Math.round(done / ts.length * 100) : 0;
+  const groups = COMMITTEES.map(c => ({ c, ts: ts.filter(t => t.committee === c.id) })).filter(g => g.ts.length);
+  const mine = me?.committee ? ts.filter(t => t.committee === me.committee && !t.done && (me.role !== 'section' || !t.section || t.section === me.section)) : [];
+  const head = `<div class="tk-head"><p class="sub-t">📋 مهام الفعالية</p>${ts.length ? `<span class="tk-n">${ar(done)} من ${ar(ts.length)} تمّت</span>` : ''}</div>
+    ${ts.length ? `<div class="tk-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>` : ''}`;
+  const row = t => `<li class="tk ${t.done ? 'done' : ''}">
+      <label class="tk-c"><input type="checkbox" data-tk-done="${esc(t.id)}" ${t.done ? 'checked' : ''} ${tkCanDone(t) ? '' : 'disabled'} aria-label="تمّت: ${esc(t.title)}"><span class="tk-t">${esc(t.title)}</span></label>
+      <div class="tk-m">${t.section ? `<span class="tk-s">${esc(t.section.replace(/^قسم\s*/, ''))}</span>` : ''}${tkDue(t)}${t.done && t.doneByName ? `<span class="tk-by">✔ ${esc(t.doneByName)}</span>` : ''}
+        <a class="tk-wa" href="${tkWa(e, [t])}" target="_blank" rel="noopener" title="أرسل المهمة واتساب">واتساب</a>
+        ${tkCanManage() ? `<button type="button" class="tk-x" data-tk-del="${esc(t.id)}" title="حذف المهمة" aria-label="حذف المهمة">×</button>` : ''}</div></li>`;
+  const body = groups.map(g => `<details class="tk-g" data-tk-c="${g.c.id}" ${tkOpen.has(e.id + g.c.id) || me?.committee === g.c.id || groups.length <= 2 ? 'open' : ''}>
+      <summary><i class="tk-chev">‹</i><b>${esc(g.c.name)}</b><span>${ar(g.ts.filter(t => t.done).length)}/${ar(g.ts.length)}</span>
+        <a class="tk-wa" href="${tkWa(e, g.ts)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">إرسال مهام اللجنة واتساب</a></summary>
+      <ul>${g.ts.map(row).join('')}</ul></details>`).join('');
+  const empty = !ts.length ? `<p class="muted">ما فيه مهام لهذي الفعالية للحين.${tkCanManage() ? '' : ' بتنزل أول ما يضيفها القادة.'}</p>` : '';
+  const comOpts = COMMITTEES.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  const add = tkCanManage() ? `<div class="tk-acts">
+      ${!ts.length ? `<button type="button" class="btn sm gold" data-tk-gen="${esc(e.id)}">⚡ توليد المهام الأساسية للفعالية</button>` : ''}
+      ${ts.length ? `<a class="btn sm ghost" href="${tkWa(e, ts)}" target="_blank" rel="noopener">إرسال كل المهام واتساب</a>` : ''}
+      <details class="tk-add"><summary class="btn sm ghost">➕ إضافة مهمة</summary>
+        <form class="tk-form" data-tk-form="${esc(e.id)}">
+          <label>المهمة<input name="title" required maxlength="140" placeholder="مثال: طباعة المطويات"></label>
+          <div class="row2"><label>اللجنة<select name="committee" required>${comOpts}</select></label>
+          <label ${tkSecs(COMMITTEES[0].id).length ? '' : 'hidden'}>القسم<select name="section"></select></label></div>
+          <label>آخر موعد<input type="date" name="due" required value="${esc(tkAdd(e.date, -3) < TK_TODAY() ? TK_TODAY() : tkAdd(e.date, -3))}"></label>
+          <button class="btn sm gold">إضافة</button></form></details></div>` : '';
+  box.innerHTML = head + (mine.length && !isAdmin(me) ? `<p class="tk-mine">عند لجنتك ${ar(mine.length)} ${mine.length > 2 && mine.length < 11 ? 'مهام' : 'مهمة'} باقية 👇</p>` : '') + empty + body + add;
+  box.querySelectorAll('.tk-form').forEach(tkSyncSec);
+}
+function tkSyncSec(f) {
+  const s = tkSecs(f.committee.value), sel = f.section, w = sel.closest('label');
+  w.hidden = !s.length; sel.innerHTML = '<option value="">اللجنة كاملة</option>' + s.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+}
+async function tkLoad(e) {
+  const box = document.getElementById('evTasks'); if (!box) return;
+  try { tkCache = { eid: e.id, list: await TK.list(e.id) }; tkPaint(e); }
+  catch (err) { if (err?.code === 'permission-denied') { box.remove(); return; } box.innerHTML = '<p class="sub-t">📋 مهام الفعالية</p><p class="muted">تعذّر تحميل المهام.</p>'; console.warn(err); }
+}
+const tkEv = () => evView?.list.find(x => x.id === openEv);
+async function tkGenerate(e) {
+  const today = TK_TODAY(), now = Date.now();
+  const list = tkTemplate(e).map((t, i) => {
+    let due = tkAdd(e.date, t.off); if (due < today && e.date >= today) due = t.off < 0 ? today : due;
+    return { eid: e.id, etitle: e.title || '', edate: e.date, committee: t.committee, section: t.section, title: t.title, due, done: false, doneBy: '', doneByName: '', doneAt: 0, by: me?.uid || '', createdAt: now, order: i };
+  });
+  await TK.add(list); tkAll = null; return list.length;
+}
+document.addEventListener('toggle', ev => { const d = ev.target; if (!d.matches?.('.tk-g') || !openEv) return; const k = openEv + d.dataset.tkC; d.open ? tkOpen.add(k) : tkOpen.delete(k); }, true);
+function tkRefreshBadges() { tkAll = null; document.querySelectorAll('.tk-badge').forEach(x => x.remove()); tkBadges(); }
+document.addEventListener('click', async ev => {
+  const g = ev.target.closest('[data-tk-gen]'), d = ev.target.closest('[data-tk-del]');
+  if (!g && !d) return;
+  const e = tkEv(); if (!e) return;
+  try {
+    if (g) { g.disabled = true; const n = await tkGenerate(e); toast(`تمت إضافة ${ar(n)} مهمة موزّعة على اللجان`); }
+    else { if (d.dataset.sure !== '1') { d.dataset.sure = '1'; d.textContent = 'متأكد؟'; return; } await TK.del(d.dataset.tkDel); tkAll = null; }
+    tkLoad(e); tkRefreshBadges();
+  } catch (err) { toast(errMsg(err), true); if (g) g.disabled = false; }
+});
+document.addEventListener('change', async ev => {
+  const f = ev.target.closest('.tk-form'); if (f && ev.target.name === 'committee') { tkSyncSec(f); return; }
+  const c = ev.target.closest('[data-tk-done]'); if (!c) return;
+  const e = tkEv(), on = c.checked; c.disabled = true;
+  try { await TK.set(c.dataset.tkDone, { done: on, doneBy: on ? me.uid : '', doneByName: on ? (me.name || '') : '', doneAt: on ? Date.now() : 0 }); tkAll = null; toast(on ? 'تم ✔ أحسنتم' : 'رجعت المهمة غير منجزة'); }
+  catch (err) { toast(errMsg(err), true); c.checked = !on; }
+  if (e) { tkLoad(e); tkRefreshBadges(); }
+});
+document.addEventListener('submit', async ev => {
+  const f = ev.target.closest('.tk-form'); if (!f) return; ev.preventDefault();
+  const e = tkEv(); if (!e) return; const b = f.querySelector('button'); b.disabled = true;
+  try {
+    await TK.add([{ eid: e.id, etitle: e.title || '', edate: e.date, committee: f.committee.value, section: f.section.value || '', title: f.title.value.trim().slice(0, 140), due: f.due.value, done: false, doneBy: '', doneByName: '', doneAt: 0, by: me.uid, createdAt: Date.now(), order: 99 }]);
+    toast('تمت إضافة المهمة'); tkLoad(e); tkRefreshBadges();
+  } catch (err) { toast(errMsg(err), true); b.disabled = false; }
+});
+// شارة تقدّم المهام على كروت الفعاليات
+async function tkBadges() {
+  if (!me?.approved) return;
+  try { tkAll ||= await TK.all(); } catch { return; }
+  document.querySelectorAll('[data-ev-open]').forEach(card => {
+    const ts = tkAll.filter(t => t.eid === card.dataset.evOpen); if (!ts.length) return;
+    const sum = card.querySelector('.ev-sum'); if (!sum || sum.querySelector('.tk-badge')) return;
+    const dn = ts.filter(t => t.done).length, late = ts.filter(t => !t.done && tkDays(t.due) < 0).length;
+    const s = document.createElement('span'); s.className = 'tk-badge' + (late ? ' late' : dn === ts.length ? ' ok' : '');
+    s.textContent = `📋 ${ar(dn)}/${ar(ts.length)} مهمة` + (late ? ` · ${ar(late)} متأخرة` : '');
+    sum.insertBefore(s, sum.querySelector('.ev-more'));
+  });
+}
+
 
 // ===================== الحساب =====================
 function renderProfile() {
