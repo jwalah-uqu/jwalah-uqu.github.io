@@ -665,14 +665,14 @@ async function renderEvents() {
   const today = new Date().toISOString().slice(0, 10);
   const up = list.filter(e => e.date >= today).sort((a, b) => a.date.localeCompare(b.date)), past = list.filter(e => e.date < today).sort((a, b) => b.date.localeCompare(a.date));
   // المتطوعون: عدد مطلوب، والعضو يتطوّع بنفسه لين يكتمل العدد
-  const volHtml = e => {
+  const volHtml = (e, noBtn) => {
     if (!e.needVol || !e.volNeeded) return '';
     const v = e.volunteers || [], n = v.length, full = n >= e.volNeeded, mine = v.includes(me?.uid);
     const can = me?.approved && me.role !== 'beneficiary' && e.date >= today && (e.audience === 'all' || e.audience === (me.gender || 'm'));
     const names = isLead(me) && n ? `<details class="vnames"><summary>أسماء المتطوعين</summary><p>${v.map(id => esc(nameOf(id) || 'عضو')).join('، ')}</p></details>` : '';
     return `<div class="vol"><div class="vol-h"><span>🙋 المتطوعون <b>${n} / ${e.volNeeded}</b></span>${full ? '<span class="badge lead">اكتمل العدد</span>' : `<span class="muted">باقي ${e.volNeeded - n}</span>`}</div>
       <div class="vbar"><i style="width:${Math.min(100, Math.round(n / e.volNeeded * 100))}%"></i></div>
-      ${can && (mine || !full) ? `<button class="btn sm ${mine ? 'ghost' : ''}" data-vol="${esc(e.id)}" data-on="${mine ? 0 : 1}">${mine ? 'إلغاء التطوّع' : 'أتطوّع'}</button>` : ''}${names}</div>`;
+      ${!noBtn && can && (mine || !full) ? `<button class="btn sm ${mine ? 'ghost' : ''}" data-vol="${esc(e.id)}" data-on="${mine ? 0 : 1}">${mine ? 'إلغاء التطوّع' : 'أتطوّع'}</button>` : ''}${names}</div>`;
   };
   // دور كل لجنة في الفعالية
   const rolesHtml = e => {
@@ -685,34 +685,105 @@ async function renderEvents() {
     return { d, date: `<div class="ev-d"><b>${ar(d.getDate())}</b><span>${d.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { month: 'long' })}</span></div>`,
       meta: `<div class="ev-m">${e.time ? `<span>🕒 ${esc(e.time)}</span>` : ''}${e.place ? `<span>📍 ${esc(e.place)}</span>` : ''}<span class="badge">${aud}</span>${e.committee ? `<span class="badge">${esc(cname(e.committee))}</span>` : ''}</div>` };
   };
-  // البطاقة في القائمة مختصرة، والضغط عليها يفتح كل التفاصيل
+  // حالة المستخدم مع الفعالية
+  const st = e => {
+    const going = (e.attendees || []).includes(me?.uid), vol = (e.volunteers || []).includes(me?.uid);
+    const canGo = me?.approved && (e.audience === 'all' || e.audience === (me.gender || 'm')) && e.date >= today;
+    const v = e.volunteers || [], vfull = e.needVol && e.volNeeded && v.length >= e.volNeeded;
+    const canVol = canGo && me.role !== 'beneficiary' && e.needVol && e.volNeeded && (vol || !vfull);
+    return { going, vol, canGo, canVol, vfull };
+  };
+  const goBtn = (e, s, big) => s.canGo ? `<button class="btn ${big ? '' : 'sm'} ${s.going ? 'ghost ok' : 'gold'}" data-go="${esc(e.id)}" data-on="${s.going ? 0 : 1}">${s.going ? '✓ مسجّل' : '🙌 سأحضر'}</button>` : '';
+  const volBtn = (e, s, big) => s.canVol ? `<button class="btn ${big ? '' : 'sm'} ${s.vol ? 'ghost ok' : ''}" data-vol="${esc(e.id)}" data-on="${s.vol ? 0 : 1}">${s.vol ? '✓ متطوّع' : '🙋 أتطوّع'}</button>` : '';
+  // البطاقة: مختصرة وواضحة، وزر الحضور عليها مباشرة
   const card = e => {
-    const h = head(e), n = (e.attendees || []).length, v = (e.volunteers || []).length;
-    const nr = COMMITTEES.filter(c => ((e.comRoles || {})[c.id] || '').trim()).length;
-    return `<article class="card ev ev-click" data-ev-open="${esc(e.id)}" tabindex="0" role="button" aria-label="تفاصيل ${esc(e.title)}">${h.date}
-      <div class="ev-b"><h3>${esc(e.title)}</h3>${h.meta}
-      ${e.desc ? `<p class="ev-short">${esc(e.desc)}</p>` : ''}
-      <div class="ev-sum"><span>👥 ${ar(n)} مسجّل</span>${e.needVol && e.volNeeded ? `<span>🙋 ${ar(v)} / ${ar(e.volNeeded)} متطوع</span>` : ''}${nr ? `<span>📋 مهام ${ar(nr)} ${nr > 2 ? 'لجان' : nr === 2 ? 'لجنتين' : 'لجنة'}</span>` : ''}<b class="ev-more">التفاصيل ←</b></div></div></article>`;
+    const h = head(e), n = (e.attendees || []).length, v = (e.volunteers || []).length, s = st(e), past = e.date < today, cd = evCount(e.date);
+    return `<article class="card evc ${past ? 'past' : ''} ${s.going ? 'mine' : ''}" data-ev-open="${esc(e.id)}" tabindex="0" role="button" aria-label="تفاصيل ${esc(e.title)}">
+      <div class="evc-d">${h.date}${past ? '<span class="cdn p">انتهت</span>' : `<span class="cdn ${cd.k}">${cd.t}</span>`}</div>
+      <div class="evc-b"><h3>${esc(e.title)}</h3>${h.meta}
+        ${e.needVol && e.volNeeded && !past ? `<div class="mini-vol" title="المتطوعون"><i style="width:${Math.min(100, Math.round(v / e.volNeeded * 100))}%"></i></div>` : ''}
+        <div class="ev-sum"><span>👥 ${ar(n)}</span>${e.needVol && e.volNeeded ? `<span>🙋 ${ar(v)}/${ar(e.volNeeded)}</span>` : ''}${s.vol ? '<span class="badge lead">متطوّع</span>' : ''}</div>
+        ${past ? '' : `<div class="evc-a">${goBtn(e, s)}${volBtn(e, s)}<b class="ev-more">التفاصيل ←</b></div>`}
+      </div></article>`;
   };
   const full = e => {
-    const h = head(e), going = (e.attendees || []).includes(me?.uid), n = (e.attendees || []).length;
-    const canGo = me?.approved && (e.audience === 'all' || e.audience === (me.gender || 'm')) && e.date >= today;
-    const goers = isLead(me) && n ? `<details class="vnames"><summary>أسماء المسجّلين</summary><p>${e.attendees.map(id => esc(nameOf(id) || 'عضو')).join('، ')}</p></details>` : '';
-    return `<div class="ev ev-full">${h.date}<div class="ev-b"><h3 id="evModalT">${esc(e.title)}</h3>${h.meta}</div></div>
-      ${e.desc ? `<div class="ev-desc"><p class="sub-t">عن الفعالية</p><p>${esc(e.desc)}</p></div>` : ''}
-      ${me?.approved ? `<div class="tasks" id="evTasks" data-eid="${esc(e.id)}"><p class="sub-t">📋 مهام الفعالية</p><p class="muted">جاري التحميل…</p></div>` : ''}
-      ${volHtml(e)}
-      ${rolesHtml(e)}
-      <div class="ev-a"><span class="muted" style="font-size:14px">${ar(n)} مسجّل</span>
-      ${canGo ? `<button class="btn sm ${going ? 'ghost' : 'gold'}" data-go="${esc(e.id)}" data-on="${going ? 0 : 1}">${going ? 'إلغاء التسجيل' : 'سأحضر'}</button>` : ''}
-      ${isLead(me) ? `<button class="btn sm del" data-del-ev="${esc(e.id)}">حذف</button>` : ''}</div>${goers}`;
+    const h = head(e), n = (e.attendees || []).length, s = st(e), past = e.date < today, cd = evCount(e.date);
+    const goers = isLead(me) && n ? `<details class="vnames"><summary>أسماء المسجّلين (${ar(n)})</summary><p>${e.attendees.map(id => esc(nameOf(id) || 'عضو')).join('، ')}</p></details>` : '';
+    const say = past ? 'هذي الفعالية انتهت، شكرًا لكل من حضر وتطوّع 🤍' : s.going && s.vol ? 'متطوّع ومسجّل؟ أنت بطل! 🦅 راجع مهمتك قبل الموعد.' : s.going ? 'نشوفك هناك! 🎒 احضر قبل الموعد بربع ساعة.' : s.vol ? 'شكرًا لتطوعك! 🙌 تابع المهام وتواصل مع مشرفك.' : s.canVol && !s.vfull ? 'الفعالية تحتاج متطوعين، وجودك يفرق 💪' : s.canGo ? 'لا تفوّتها! سجّل حضورك بضغطة 👇' : 'تابع تفاصيل الفعالية هنا 👀';
+    const tabs = [['info', 'التفاصيل'], me?.approved ? ['tasks', '📋 المهام'] : null, e.needVol && e.volNeeded ? ['vol', `🙋 المتطوعون`] : null].filter(Boolean);
+    if (!tabs.some(t => t[0] === evTab)) evTab = 'info';
+    return `<div class="evh"><div class="evc-d">${h.date}${past ? '<span class="cdn p">انتهت</span>' : `<span class="cdn ${cd.k}">${cd.t}</span>`}</div><div class="ev-b"><h3 id="evModalT">${esc(e.title)}</h3>${h.meta}</div></div>
+      <div class="w-say"><img src="assets/img/wahhaj-head.webp" alt=""><p><b>وهّاج:</b> ${say}</p></div>
+      ${past ? '' : `<div class="ev-cta">${goBtn(e, s, 1)}${volBtn(e, s, 1)}<button type="button" class="btn ghost" data-ics="${esc(e.id)}">📅 أضف للتقويم</button><a class="btn ghost" target="_blank" rel="noopener" href="${evWa(e)}">📤 شارك</a></div>`}
+      ${tabs.length > 1 ? `<div class="tabs evtabs" role="tablist">${tabs.map(t => `<button type="button" role="tab" data-evtab="${t[0]}" aria-selected="${t[0] === evTab}">${t[1]}</button>`).join('')}</div>` : ''}
+      <div data-evp="info" ${evTab === 'info' ? '' : 'hidden'}>
+        ${e.desc ? `<div class="ev-desc"><p>${esc(e.desc)}</p></div>` : ''}
+        ${rolesHtml(e)}
+        <p class="muted" style="margin:8px 0 0">👥 ${ar(n)} مسجّل حضور</p>${goers}
+      </div>
+      ${me?.approved ? `<div data-evp="tasks" ${evTab === 'tasks' ? '' : 'hidden'}><div class="tasks" id="evTasks" data-eid="${esc(e.id)}"><p class="sub-t">📋 مهام الفعالية</p><p class="muted">جاري التحميل…</p></div></div>` : ''}
+      ${e.needVol && e.volNeeded ? `<div data-evp="vol" ${evTab === 'vol' ? '' : 'hidden'}>${volHtml(e, true)}</div>` : ''}
+      ${isLead(me) ? `<div class="ev-a"><button class="btn sm del" data-del-ev="${esc(e.id)}">حذف الفعالية</button></div>` : ''}`;
   };
   evView = { list, full };
-  box.innerHTML = `<h3 class="group-t">القادمة</h3>${up.map(card).join('') || '<div class="w-empty"><img src="assets/img/wahhaj.webp" alt="" loading="lazy"><p><b>ما فيه فعاليات قادمة الحين</b>وهّاج يجهّز للمغامرة الجاية 🏕️ تابع الصفحة!</p></div>'}${past.length ? `<h3 class="group-t">السابقة</h3>${past.map(card).join('')}` : ''}`;
+  // شريط وهّاج: العد التنازلي لأقرب فعالية
+  const nx = up[0];
+  const mineN = list.filter(e => (e.attendees || []).includes(me?.uid) && e.date >= today).length, volN = up.filter(e => e.needVol && e.volNeeded && (e.volunteers || []).length < e.volNeeded).length;
+  const F = [['up', 'القادمة', up.length], ['vol', '🙋 تحتاج متطوعين', volN], me?.approved ? ['mine', '✓ سجّلت فيها', mineN] : null, ['past', 'السابقة', past.length]].filter(Boolean);
+  if (!F.some(f => f[0] === evFilter)) evFilter = 'up';
+  const shown = evFilter === 'past' ? past : evFilter === 'vol' ? up.filter(e => e.needVol && e.volNeeded && (e.volunteers || []).length < e.volNeeded) : evFilter === 'mine' ? up.filter(e => (e.attendees || []).includes(me?.uid) || (e.volunteers || []).includes(me?.uid)) : up;
+  box.innerHTML = `${nx ? `<div class="ev-hero"><img src="assets/img/wahhaj.webp" alt="" class="evh-w"><div class="evh-t"><span class="evh-k">🦅 وهّاج يقول: أقرب فعالية</span><b>${esc(nx.title)}</b><div class="evh-cd" id="evCd" data-d="${esc(nx.date)}" data-t="${esc(nx.time || '')}"></div><button type="button" class="btn gold sm" data-ev-open="${esc(nx.id)}">التفاصيل والتسجيل ←</button></div></div>` : ''}
+    <div class="ev-f" role="tablist">${F.map(f => `<button type="button" role="tab" data-evf="${f[0]}" aria-selected="${f[0] === evFilter}">${f[1]} <span>${ar(f[2])}</span></button>`).join('')}</div>
+    <div class="evl">${shown.map(card).join('') || (evFilter === 'up' ? '<div class="w-empty"><img src="assets/img/wahhaj.webp" alt="" loading="lazy"><p><b>ما فيه فعاليات قادمة الحين</b>وهّاج يجهّز للمغامرة الجاية 🏕️ تابع الصفحة!</p></div>' : '<p class="empty">ما فيه فعاليات هنا.</p>')}</div>`;
+  evTick();
   if (openEv) showEv(openEv);
   tkBadges();
 }
-let evView = null, openEv = null;
+let evView = null, openEv = null, evFilter = 'up', evTab = 'info';
+// كم باقي على الفعالية
+function evCount(date) {
+  const t = new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);
+  const n = Math.round((new Date(date + 'T12:00:00Z') - new Date(t + 'T12:00:00Z')) / 864e5);
+  return n < 0 ? { k: 'p', t: 'انتهت' } : n === 0 ? { k: 'now', t: 'اليوم 🔥' } : n === 1 ? { k: 'soon', t: 'بكرة' } : n <= 7 ? { k: 'soon', t: `بعد ${ar(n)} أيام` } : { k: '', t: `بعد ${ar(n)} يوم` };
+}
+// وقت الفعالية من النص (مثل «7 مساءً» أو «10:30 صباحًا»)
+function evTime(txt) {
+  const m = (txt || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).match(/(\d{1,2})(?::(\d{2}))?\s*(ص|م)?/); if (!m) return null;
+  let h = +m[1], mi = +(m[2] || 0); if (/م|مساء|عصر|ليل/.test(txt) && h < 12) h += 12; if (/ص|صباح|فجر/.test(txt) && h === 12) h = 0; return h > 23 ? null : [h, mi];
+}
+let evTimer = null;
+function evTick() {
+  clearInterval(evTimer);
+  const paint = () => {
+    const el = document.getElementById('evCd'); if (!el) { clearInterval(evTimer); return; }
+    const tm = evTime(el.dataset.t) || [0, 0];
+    const target = new Date(`${el.dataset.d}T${String(tm[0]).padStart(2, '0')}:${String(tm[1]).padStart(2, '0')}:00+03:00`).getTime();
+    let s = Math.max(0, Math.floor((target - Date.now()) / 1000));
+    const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+    el.innerHTML = s ? [[d, 'يوم'], [h, 'ساعة'], [m, 'دقيقة']].map(([v, l]) => `<span><b>${ar(v)}</b><small>${l}</small></span>`).join('') : '<span class="live-now">🔥 بدأت الحين!</span>';
+  };
+  paint(); evTimer = setInterval(paint, 30000);
+}
+// رابط مشاركة واتساب
+function evWa(e) {
+  const d = new Date(e.date + 'T12:00:00Z').toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const t = `🏕️ *${e.title}*\n🗓️ ${d}${e.time ? ' — ' + e.time : ''}${e.place ? '\n📍 ' + e.place : ''}\n\nسجّل حضورك في منصة نادي الجوالة 👇\n${location.origin + location.pathname}#events`;
+  return 'https://wa.me/?text=' + encodeURIComponent(t);
+}
+// ملف تقويم (ics) يفتح في تقويم الجوال
+function evIcs(e) {
+  const tm = evTime(e.time), dt = e.date.replace(/-/g, ''), pad = n => String(n).padStart(2, '0'), esc2 = s => (s || '').replace(/[\\,;]/g, m => '\\' + m).replace(/\n/g, '\\n');
+  const utc = tm ? new Date(`${e.date}T${pad(tm[0])}:${pad(tm[1])}:00+03:00`).toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z' : '';
+  const when = tm ? `DTSTART:${utc}\r\nDURATION:PT2H` : `DTSTART;VALUE=DATE:${dt}`;
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//jwalah-uqu//ar', 'BEGIN:VEVENT', `UID:${e.id}@jwalah-uqu`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`, when, `SUMMARY:${esc2(e.title)}`, e.place ? `LOCATION:${esc2(e.place)}` : '', `DESCRIPTION:${esc2((e.desc || '') + '\nنادي الجوالة — جامعة أم القرى')}`, 'BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', 'DESCRIPTION:تذكير من وهّاج 🦅', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); a.download = 'فعالية-الجوالة.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+// احتفال صغير لما يسجّل حضوره
+function evBurst(x, y) {
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  const C = ['#B08B44', '#F2B544', '#00676E', '#8FD6D2', '#E8782A'];
+  for (let i = 0; i < 36; i++) { const p = document.createElement('i'); p.className = 'cnf'; p.style.left = x + 'px'; p.style.top = y + 'px'; p.style.background = C[i % C.length]; const an = Math.random() * Math.PI * 2, d = 70 + Math.random() * 160; p.style.setProperty('--x', Math.cos(an) * d + 'px'); p.style.setProperty('--y', Math.sin(an) * d + 140 + 'px'); p.style.setProperty('--r', Math.random() * 720 - 360 + 'deg'); document.body.appendChild(p); setTimeout(() => p.remove(), 1300); }
+}
 function showEv(id) {
   const e = evView?.list.find(x => x.id === id), m = $('#evModal');
   if (!e) { closeEv(); return; }
@@ -1233,8 +1304,8 @@ function bind() {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
     try {
-      if (d.vol) { b.disabled = true; await api.volunteer(d.vol, d.on === '1'); renderEvents(); toast(d.on === '1' ? 'شكرًا لتطوّعك 🙌' : 'تم إلغاء التطوّع'); }
-      else if (d.go) { b.disabled = true; await api.attend(d.go, d.on === '1'); renderEvents(); toast(d.on === '1' ? 'تم تسجيل حضورك' : 'تم إلغاء التسجيل'); }
+      if (d.vol) { const r = b.getBoundingClientRect(); b.disabled = true; await api.volunteer(d.vol, d.on === '1'); if (d.on === '1') evBurst(r.left + r.width / 2, r.top); renderEvents(); toast(d.on === '1' ? 'شكرًا لتطوّعك 🙌' : 'تم إلغاء التطوّع'); }
+      else if (d.go) { const r = b.getBoundingClientRect(); b.disabled = true; await api.attend(d.go, d.on === '1'); if (d.on === '1') evBurst(r.left + r.width / 2, r.top); renderEvents(); toast(d.on === '1' ? 'تم تسجيل حضورك 🙌 نشوفك هناك!' : 'تم إلغاء التسجيل'); }
       else if (d.delEv) { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'متأكد؟'; return; } b.disabled = true; await api.deleteEvent(d.delEv); closeEv(); renderEvents(); toast('تم الحذف'); }
       else if (b.id === 'resetPts') {
         if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '⚠️ متأكد؟ اضغط مرة ثانية للتصفير'; setTimeout(() => { b.dataset.sure = ''; b.textContent = 'تصفير كل النقاط'; }, 5000); return; }
@@ -1270,7 +1341,10 @@ function bind() {
     if (o) { if (!me?.approved) { location.hash = 'join'; return; } openCom = o.dataset.open; openPat = null; comG = me?.gender || 'm'; renderCommittees(); return; }
     if (e.target.closest('#comModalX') || e.target.id === 'comModal') { closeComModal(); return; }
     if (e.target.closest('#evModalX') || e.target.id === 'evModal') { closeEv(); return; }
-    const eo = e.target.closest('[data-ev-open]'); if (eo && !e.target.closest('button,a')) { showEv(eo.dataset.evOpen); return; }
+    const ef = e.target.closest('[data-evf]'); if (ef) { evFilter = ef.dataset.evf; renderEvents(); return; }
+    const et = e.target.closest('[data-evtab]'); if (et) { evTab = et.dataset.evtab; document.querySelectorAll('[data-evtab]').forEach(x => x.setAttribute('aria-selected', x === et)); document.querySelectorAll('[data-evp]').forEach(p => p.hidden = p.dataset.evp !== evTab); return; }
+    const ic = e.target.closest('[data-ics]'); if (ic) { const ev = evView?.list.find(x => x.id === ic.dataset.ics); if (ev) { evIcs(ev); toast('📅 افتح الملف وينضاف للتقويم مع تذكير قبلها بساعتين'); } return; }
+    const eo = e.target.closest('[data-ev-open]'); if (eo && (!e.target.closest('button,a') || e.target.closest('button') === eo)) { evTab = 'info'; showEv(eo.dataset.evOpen); return; }
     const gb = e.target.closest('[data-give]');
     if (gb) { const pn = document.querySelector(`[data-give-panel="${CSS.escape(gb.dataset.give)}"]`); if (pn) { pn.hidden = !pn.hidden; gb.setAttribute('aria-expanded', !pn.hidden); if (!pn.hidden) pn.querySelector('[name=reason]').focus(); } return; }
     const cg = e.target.closest('[data-cg]'); if (cg) { comG = cg.dataset.cg; renderCommittees(); }

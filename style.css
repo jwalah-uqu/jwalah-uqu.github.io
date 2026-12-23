@@ -738,3 +738,34 @@ body.noscroll main{z-index:70}
 .tk-g[open] .tk-chev{transform:rotate(-90deg)}
 .w-step{display:inline-block;font-size:12.5px;font-weight:800;color:var(--gold);background:color-mix(in srgb,var(--gold) 14%,transparent);border-radius:999px;padding:2px 10px}
 .w-score{display:grid;justify-items:center;gap:2px;padding:10px 4px 8px;text-align:center}.w-score span{font-size:44px;line-height:1}.w-score b{font-size:30px;color:var(--teal)}.w-score small{color:var(--muted)}
+
+/* ===== الفعاليات (مبسّطة) ===== */
+.ev-hero{position:relative;display:flex;align-items:center;gap:clamp(10px,3vw,22px);padding:16px clamp(16px,3vw,26px);border-radius:24px;overflow:hidden;color:#fff;margin-bottom:16px;background:radial-gradient(120% 160% at 85% 0%,#0C6C78 0%,#08424D 50%,#03252F 100%);box-shadow:0 18px 40px -26px rgb(3 37 47/.9)}
+.ev-hero::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 10% 120%,rgb(176 139 68/.45),transparent 50%);pointer-events:none}
+.evh-w{position:relative;width:clamp(84px,18vw,120px);margin-block:-4px -34px;filter:drop-shadow(0 8px 14px rgb(0 0 0/.45));flex:none}
+.evh-t{position:relative;display:grid;gap:6px;flex:1;justify-items:start}.evh-k{font-size:13px;font-weight:800;color:#E9CF98}.evh-t>b{font-size:clamp(18px,2.6vw,22px);line-height:1.35}
+.evh-cd{display:flex;gap:8px}.evh-cd span{display:grid;justify-items:center;min-width:58px;padding:6px 6px 4px;border-radius:14px;background:rgb(255 255 255/.09);border:1px solid rgb(255 255 255/.16)}.evh-cd b{font-size:24px;line-height:1.1;color:#fff}.evh-cd small{font-size:11.5px;color:#cfe3e1}
+.live-now{font-weight:800;color:#F2B544}
+.ev-f{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 10px;margin-bottom:6px}
+.ev-f button{flex:none;font:inherit;font-size:14.5px;font-weight:700;padding:8px 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.ev-f button span{font-size:12px;opacity:.7;margin-inline-start:2px}.ev-f [aria-selected=true]{background:var(--petrol);border-color:var(--petrol);color:#fff}
+.evl{display:grid;gap:12px}
+.evc{display:flex;gap:14px;padding:14px;border-radius:20px;cursor:pointer;border:1.5px solid var(--line);transition:transform .15s,box-shadow .15s,border-color .15s}
+.evc:hover,.evc:focus-visible{transform:translateY(-2px);border-color:var(--petrol);box-shadow:0 12px 26px -18px rgb(0 0 0/.5);outline:none}
+.evc.mine{border-color:var(--gold);box-shadow:inset 4px 0 0 var(--gold)}.evc.past{opacity:.62}
+.evc-d{display:grid;justify-items:center;gap:6px;flex:none}.evc-d .ev-d{margin:0}
+.cdn{font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:999px;background:var(--soft);color:var(--muted);white-space:nowrap}.cdn.soon{background:color-mix(in srgb,var(--gold) 18%,transparent);color:var(--gold)}.cdn.now{background:#c0392b;color:#fff}.cdn.p{opacity:.8}
+.evc-b{flex:1;display:grid;gap:6px;align-content:start}.evc-b h3{margin:0;font-size:17px;line-height:1.4}
+.mini-vol{height:6px;border-radius:99px;background:var(--soft);overflow:hidden}.mini-vol i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),#d8b878);border-radius:inherit}
+.evc-a{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:2px}.evc-a .ev-more{margin-inline-start:auto}
+.btn.ok{border-color:#16a34a!important;color:#16a34a!important}
+.evh{display:flex;gap:14px;align-items:flex-start;padding-inline-end:46px}.evh .ev-b h3{margin:0 0 6px;font-size:20px}
+.w-say{display:flex;gap:10px;align-items:center;background:var(--beige);border:1px solid var(--line);border-inline-start:4px solid var(--gold);border-radius:16px;padding:10px 12px}.w-say img{width:42px;height:42px;border-radius:50%;border:2px solid var(--gold);object-fit:cover;background:#03252F;flex:none}.w-say p{margin:0;font-size:15px;line-height:1.6}
+.ev-cta{display:flex;gap:8px;flex-wrap:wrap}.ev-cta .btn{flex:1 1 130px}
+.evtabs{margin:2px 0 0}
+.ev-modal [data-evp]{display:grid;gap:12px}.ev-modal [data-evp][hidden]{display:none}
+.more-f{border:1px dashed var(--line);border-radius:14px;padding:8px 12px;display:grid;gap:10px}.more-f summary{cursor:pointer;font-weight:700;color:var(--teal)}
+.cnf{position:fixed;z-index:200;width:9px;height:12px;border-radius:3px;pointer-events:none;animation:cnf 1.2s ease-in forwards}
+@keyframes cnf{to{transform:translate(var(--x),var(--y)) rotate(var(--r));opacity:0}}
+@media(max-width:420px){.evc{gap:10px;padding:12px}.evh-cd span{min-width:50px}}
+.evc-d{align-content:start;align-self:start}
